@@ -97,6 +97,7 @@ import com.lagradost.cloudstream4.ui.components.ShiopaStatusDot
 import com.lagradost.cloudstream4.ui.components.displayMediaType
 import com.lagradost.cloudstream4.ui.theme.ShiopaSpacing
 import com.lagradost.cloudstream4.ui.theme.ShiopaStyle
+import com.lagradost.cloudstream4.ui.theme.screenScrim
 import com.lagradost.cloudstream4.ui.theme.ShiopaType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -326,7 +327,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(ShiopaStyle.CanvasBlack)
+                .screenScrim()
                 .padding(ShiopaSpacing.Xxl)
         ) {
             ErrorView(
@@ -341,7 +342,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(ShiopaStyle.CanvasBlack)
+            .screenScrim()
     ) {
         val compact = maxWidth < 1080.dp
         val pageInset = if (compact) ShiopaSpacing.PageInsetCompact else ShiopaSpacing.PageInset
@@ -1104,7 +1105,7 @@ private fun HomeLoadingState(modifier: Modifier = Modifier) {
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(ShiopaStyle.CanvasBlack)
+            .screenScrim()
     ) {
         val compact = maxWidth < 1080.dp
         val pageInset = if (compact) ShiopaSpacing.PageInsetCompact else ShiopaSpacing.PageInset

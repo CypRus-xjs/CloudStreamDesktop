@@ -54,6 +54,7 @@ import com.lagradost.cloudstream4.core.DesktopStorage
 import com.lagradost.cloudstream4.core.NotificationService
 import com.lagradost.cloudstream4.playback.DesktopPlayer
 import com.lagradost.cloudstream4.ui.theme.ShiopaStyle
+import com.lagradost.cloudstream4.ui.theme.screenScrim
 import com.lagradost.cloudstream4.generated.resources.Res
 import com.lagradost.cloudstream4.generated.resources.tmdb_logo
 import org.jetbrains.compose.resources.painterResource
@@ -79,7 +80,7 @@ fun SettingsScreen(
 ) {
     var selectedSection by remember { mutableStateOf(SettingsSection.PLAYBACK) }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize().background(ShiopaStyle.CanvasBlack)) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize().screenScrim()) {
         val isCompact = maxWidth < 768.dp
 
         if (isCompact) {
@@ -363,8 +364,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.renderSettingsSection
             }
             item {
                 SettingsToggleRow(
-                    title = "Ambient Glow & Backlight",
-                    subtitle = "Show soft atmospheric glow beneath active hero backdrops and elevated media cards",
+                    title = "Ambient Glow & Anime Aura",
+                    subtitle = "Show the sakura, aurora and twilight blooms behind the glass UI; turn off to save GPU time",
                     checked = currentSettings.ambientGlow,
                     onCheckedChange = {
                         val s = currentSettings.copy(ambientGlow = it)
@@ -376,7 +377,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.renderSettingsSection
             item {
                 SettingsToggleRow(
                     title = "Reduced Motion",
-                    subtitle = "Minimize rapid scale transformations and animated transitions across carousels and cards",
+                    subtitle = "Freeze the drifting aura and minimize animated transitions across carousels and cards",
                     checked = currentSettings.reducedMotion,
                     onCheckedChange = {
                         val s = currentSettings.copy(reducedMotion = it)

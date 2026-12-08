@@ -38,6 +38,7 @@ import com.lagradost.cloudstream4.navigation.NavigationManager
 import com.lagradost.cloudstream4.ui.components.EmptyView
 import com.lagradost.cloudstream4.ui.components.MediaCard
 import com.lagradost.cloudstream4.ui.theme.ShiopaStyle
+import com.lagradost.cloudstream4.ui.theme.screenScrim
 
 @Composable
 fun BookmarksScreen(modifier: Modifier = Modifier) {
@@ -59,7 +60,7 @@ fun BookmarksScreen(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(ShiopaStyle.CanvasBlack)
+            .screenScrim()
             .padding(horizontal = 28.dp)
     ) {
         Spacer(modifier = Modifier.height(16.dp))

@@ -25,6 +25,7 @@ import com.lagradost.cloudstream4.ui.screens.MediaDetailsScreen
 import com.lagradost.cloudstream4.ui.screens.PlayerScreen
 import com.lagradost.cloudstream4.ui.screens.SearchScreen
 import com.lagradost.cloudstream4.ui.screens.SettingsScreen
+import com.lagradost.cloudstream4.ui.theme.AnimeAuraBackdrop
 import com.lagradost.cloudstream4.ui.theme.ShiopaStyle
 
 @Composable
@@ -88,9 +89,16 @@ fun DesktopShell(
 
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = ShiopaStyle.CanvasBlack,
+            color = Color.Transparent,
             contentColor = Color.White
         ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+            // Ambient anime aura: light only, drawn behind every screen so the
+            // glass rail and top bar read as translucent panels over it.
+            AnimeAuraBackdrop(
+                glow = settings.ambientGlow,
+                animate = !settings.reducedMotion
+            )
             Row(modifier = Modifier.fillMaxSize()) {
                 DesktopSideRail(expanded = railExpanded)
 
@@ -130,6 +138,7 @@ fun DesktopShell(
                         ToastHost()
                     }
                 }
+            }
             }
         }
     }

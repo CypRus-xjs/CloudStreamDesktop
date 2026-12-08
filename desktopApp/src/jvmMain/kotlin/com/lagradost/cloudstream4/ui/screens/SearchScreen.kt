@@ -62,6 +62,7 @@ import com.lagradost.cloudstream4.ui.components.LoadingView
 import com.lagradost.cloudstream4.ui.components.MediaCard
 import com.lagradost.cloudstream4.ui.theme.ShiopaSpacing
 import com.lagradost.cloudstream4.ui.theme.ShiopaStyle
+import com.lagradost.cloudstream4.ui.theme.screenScrim
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -534,7 +535,7 @@ fun SearchScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(ShiopaStyle.CanvasBlack)
+            .screenScrim()
             .padding(horizontal = 28.dp)
     ) {
         Spacer(modifier = Modifier.height(16.dp))

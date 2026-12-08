@@ -95,6 +95,7 @@ import com.lagradost.cloudstream4.ui.components.ErrorView
 import com.lagradost.cloudstream4.ui.components.LoadingView
 import com.lagradost.cloudstream4.ui.theme.ShiopaSpacing
 import com.lagradost.cloudstream4.ui.theme.ShiopaStyle
+import com.lagradost.cloudstream4.ui.theme.screenScrim
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -393,7 +394,7 @@ fun MediaDetailsScreen(
         playResolvedSource(source, resumeAt)
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize().background(ShiopaStyle.CanvasBlack)) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize().screenScrim()) {
         val isNarrow = maxWidth < 768.dp
 
         LazyColumn(modifier = Modifier.fillMaxSize()) {

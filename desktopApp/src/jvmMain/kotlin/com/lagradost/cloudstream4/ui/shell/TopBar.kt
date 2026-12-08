@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -64,9 +66,12 @@ import com.lagradost.cloudstream4.ui.components.ShiopaIcon
 import com.lagradost.cloudstream4.ui.components.ShiopaIconButton
 import com.lagradost.cloudstream4.ui.components.ShiopaKeyCap
 import com.lagradost.cloudstream4.ui.components.ShiopaStatusDot
+import com.lagradost.cloudstream4.ui.theme.AnimeEffects
 import com.lagradost.cloudstream4.ui.theme.ShiopaSpacing
 import com.lagradost.cloudstream4.ui.theme.ShiopaStyle
 import com.lagradost.cloudstream4.ui.theme.ShiopaType
+import com.lagradost.cloudstream4.ui.theme.animeAccentSeam
+import com.lagradost.cloudstream4.ui.theme.animeGlassChrome
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -139,7 +144,7 @@ fun DesktopSideRail(
         modifier = modifier
             .width(railWidth)
             .fillMaxHeight()
-            .background(ShiopaStyle.Sidebar)
+            .animeGlassChrome(RectangleShape)
     ) {
         Column(
             modifier = Modifier
@@ -268,7 +273,22 @@ private fun RailBrand(expanded: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = if (expanded) Arrangement.Start else Arrangement.Center
     ) {
-        ShiopaBrandMark(size = 30.dp)
+        Box(contentAlignment = Alignment.Center) {
+            // Soft sakura halo behind the mark only; never behind text.
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                AnimeEffects.Sakura.copy(alpha = 0.22f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+            )
+            ShiopaBrandMark(size = 30.dp)
+        }
         if (expanded) {
             Spacer(modifier = Modifier.width(11.dp))
             Column {
@@ -455,7 +475,12 @@ fun DesktopTopBar(
     val pluginsVersion by DesktopPluginManager.pluginsState.collectAsState()
     val providerCount = remember(pluginsVersion) { APIHolder.allProviders.size }
 
-    Column(modifier = modifier.fillMaxWidth().background(ShiopaStyle.CanvasBlack)) {
+    // Translucent glass field so the aura backdrop reads through the chrome.
+    Column(
+        modifier = modifier.fillMaxWidth().background(
+            Brush.verticalGradient(listOf(Color(0xCC0A0C13), Color(0xA80A0C13)))
+        )
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -535,11 +560,13 @@ fun DesktopTopBar(
             }
         }
 
+        // Animated-palette seam instead of a plain hairline: sakura → aurora →
+        // twilight, the one place where the anime accents are explicit.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(ShiopaStyle.Divider)
+                .animeAccentSeam()
         )
     }
 

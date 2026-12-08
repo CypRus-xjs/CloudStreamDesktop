@@ -61,6 +61,7 @@ import com.lagradost.cloudstream4.extensions.RemotePlugin
 import com.lagradost.cloudstream4.ui.components.EmptyView
 import com.lagradost.cloudstream4.ui.components.LoadingView
 import com.lagradost.cloudstream4.ui.theme.ShiopaStyle
+import com.lagradost.cloudstream4.ui.theme.screenScrim
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -156,7 +157,7 @@ fun ExtensionsScreen(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(ShiopaStyle.CanvasBlack)
+            .screenScrim()
             .padding(horizontal = 32.dp, vertical = 20.dp)
     ) {
         // Header Row: Title & Action
