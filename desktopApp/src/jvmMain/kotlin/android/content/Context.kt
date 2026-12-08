@@ -1,14 +1,31 @@
 package android.content
 
+import android.net.ConnectivityManager
 import com.lagradost.cloudstream4.core.AppPaths
 import java.io.File
 
 open class Context {
+    companion object {
+        const val CONNECTIVITY_SERVICE = "connectivity"
+        const val WIFI_SERVICE = "wifi"
+        const val AUDIO_SERVICE = "audio"
+        const val ACTIVITY_SERVICE = "activity"
+        const val CLIPBOARD_SERVICE = "clipboard"
+        const val NOTIFICATION_SERVICE = "notification"
+        const val POWER_SERVICE = "power"
+    }
+
     open fun getPackageName(): String = "com.lagradost.cloudstream3"
     open fun getString(resId: Int): String = ""
     open fun getFilesDir(): File = AppPaths.dataDir
     open fun getCacheDir(): File = AppPaths.cacheDir
     open fun getSharedPreferences(name: String, mode: Int): SharedPreferences = DesktopSharedPreferences(name)
+
+    /** Only connectivity is emulated; everything else stays null like an absent service. */
+    open fun getSystemService(name: String): Any? = when (name) {
+        CONNECTIVITY_SERVICE -> ConnectivityManager()
+        else -> null
+    }
 }
 
 interface SharedPreferences {
@@ -20,6 +37,14 @@ interface SharedPreferences {
     fun getAll(): Map<String, *>
     fun contains(key: String): Boolean
     fun edit(): Editor
+
+    /** Present so extensions referencing the Android listener interface link. */
+    fun interface OnSharedPreferenceChangeListener {
+        fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?)
+    }
+
+    fun registerOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener?) {}
+    fun unregisterOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener?) {}
 
     interface Editor {
         fun putString(key: String, value: String?): Editor

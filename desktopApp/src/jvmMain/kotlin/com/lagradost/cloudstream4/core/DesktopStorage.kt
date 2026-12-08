@@ -251,6 +251,58 @@ fun selectSkipButton(
     )
 }
 
+/** How early the card is offered when an episode has no end-credit markers. */
+const val NEXT_EPISODE_FALLBACK_LEAD_MS = 45_000L
+
+/**
+ * First playhead position at which the up-next card may be offered. End-credit
+ * metadata wins, so the card appears exactly when the credits scene starts and
+ * not a moment earlier. Without usable credits data there is nothing to key on,
+ * so the offer waits for [fallbackLeadMs] before the end; with an unknown
+ * duration it never appears early (the finished event still offers it).
+ */
+fun nextEpisodeOfferAtMs(
+    range: SkipSegment?,
+    durationMs: Long,
+    fallbackLeadMs: Long = NEXT_EPISODE_FALLBACK_LEAD_MS
+): Long? {
+    if (range != null && isUsableMarker(range.endingStartMs, range.endingEndMs, durationMs)) {
+        return range.endingStartMs
+    }
+    if (durationMs <= 0L) return null
+    return (durationMs - fallbackLeadMs).coerceAtLeast(0L)
+}
+
+/** True while the playhead sits inside a known intro or recap range. */
+fun isInsideIntroOrRecap(range: SkipSegment?, positionMs: Long, durationMs: Long): Boolean {
+    if (range == null) return false
+    val inIntro = isInSegment(positionMs, range.introStartMs, range.introEndMs) &&
+        isUsableMarker(range.introStartMs, range.introEndMs, durationMs)
+    val inRecap = isInSegment(positionMs, range.recapStartMs, range.recapEndMs) &&
+        isUsableMarker(range.recapStartMs, range.recapEndMs, durationMs)
+    return inIntro || inRecap
+}
+
+/**
+ * Whether the up-next card belongs on screen: only for an episode with a
+ * following one, only from the credits (or the fallback lead-in), and never
+ * during the intro or recap. A finished stream always offers the handoff.
+ */
+fun shouldOfferNextEpisode(
+    hasNextEpisode: Boolean,
+    positionMs: Long,
+    durationMs: Long,
+    range: SkipSegment?,
+    playbackEnded: Boolean,
+    fallbackLeadMs: Long = NEXT_EPISODE_FALLBACK_LEAD_MS
+): Boolean {
+    if (!hasNextEpisode) return false
+    if (playbackEnded) return true
+    val offerAt = nextEpisodeOfferAtMs(range, durationMs, fallbackLeadMs) ?: return false
+    if (positionMs < offerAt) return false
+    return !isInsideIntroOrRecap(range, positionMs, durationMs)
+}
+
 /** Lowercase alphanumeric folding for strict title comparison. */
 fun normalizeMediaTitle(title: String): String =
     title.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }

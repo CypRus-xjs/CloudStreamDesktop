@@ -677,8 +677,27 @@ object DesktopPluginManager {
         val providersBeforeLoad = APIHolder.allProviders.toSet()
         val extractorsBeforeLoad = extractorApis.toSet()
         val actionsBeforeLoad = VideoClickActionHolder.allVideoClickActions.toSet()
+        // Reflection wrappers hide the real reason (constructor failures arrive as
+        // a bare InvocationTargetException with no message). Report the deepest
+        // cause so plugin failures are diagnosable from the app log.
+        fun rootCauseOf(error: Throwable): Throwable {
+            var current = error
+            var guard = 0
+            while (guard++ < 8) {
+                val next = (current as? java.lang.reflect.InvocationTargetException)?.targetException
+                    ?: current.cause
+                    ?: break
+                if (next === current) break
+                current = next
+            }
+            return current
+        }
         fun fail(message: String, error: Throwable? = null): Boolean {
-            val detail = error?.let { "$message: ${it::class.simpleName}: ${it.message ?: "no details"}" } ?: message
+            val root = error?.let(::rootCauseOf)
+            // Linkage errors (NoSuchFieldError/NoClassDefFoundError) carry no owner
+            // in their message, so name the plugin class that failed to link.
+            val where = root?.stackTrace?.firstOrNull()?.let { " @ ${it.className}.${it.methodName}" } ?: ""
+            val detail = root?.let { "$message: ${it::class.simpleName}: ${it.message ?: "no details"}$where" } ?: message
             System.err.println("Failed to load plugin ${file.name}: $detail")
             error?.printStackTrace()
             runCatching { activeClassLoader?.close() }
@@ -696,7 +715,9 @@ object DesktopPluginManager {
         }
 
         try {
-            val jarFile = File(AppPaths.pluginsCacheDir, "$internalName.jar")
+            // Reassigned when the shared cache name is locked by another load of
+            // the same internal name (two repositories can ship the same plugin).
+            var jarFile = File(AppPaths.pluginsCacheDir, "$internalName.jar")
             var manifest: BasePlugin.Manifest? = null
             var dexBytes: ByteArray? = null
 
@@ -753,19 +774,21 @@ object DesktopPluginManager {
                     if (!convertedJarIsUsable) {
                         throw IllegalStateException("Dex2jar output does not contain $pluginClassName")
                     }
-                    try {
-                        java.nio.file.Files.move(
-                            temporaryJar.toPath(),
-                            jarFile.toPath(),
-                            java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                            java.nio.file.StandardCopyOption.ATOMIC_MOVE
-                        )
-                    } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                        java.nio.file.Files.move(
-                            temporaryJar.toPath(),
-                            jarFile.toPath(),
-                            java.nio.file.StandardCopyOption.REPLACE_EXISTING
-                        )
+                    val moveFailure = runCatching { moveIntoPlace(temporaryJar, jarFile) }.exceptionOrNull()
+                    if (moveFailure != null) {
+                        // The first load of an internal name keeps its converted jar
+                        // mapped by its class loader, so Windows refuses to replace
+                        // that file and a second archive with the same name would
+                        // fail with AccessDeniedException. Use a per-DEX cache file
+                        // instead of refusing to load the plugin.
+                        val suffix = (dexHash ?: "").take(12).ifBlank { System.nanoTime().toString() }
+                        val fallbackJar = File(AppPaths.pluginsCacheDir, "$internalName-$suffix.jar")
+                        val fallbackMoved = runCatching { moveIntoPlace(temporaryJar, fallbackJar) }.isSuccess
+                        if (!fallbackMoved) {
+                            temporaryJar.delete()
+                            return fail("DEX translation failed: cannot write the plugin cache", moveFailure)
+                        }
+                        jarFile = fallbackJar
                     }
                     dexHashFile.writeText(cacheFingerprint ?: return fail("Could not calculate the DEX cache fingerprint"))
                 } catch (e: Throwable) {
@@ -804,6 +827,24 @@ object DesktopPluginManager {
             return true
         } catch (e: Throwable) {
             return fail("Plugin initialization failed", e)
+        }
+    }
+
+    /** Move a completed conversion into place, tolerating filesystems without atomic moves. */
+    private fun moveIntoPlace(from: File, to: File) {
+        try {
+            java.nio.file.Files.move(
+                from.toPath(),
+                to.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE
+            )
+        } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+            java.nio.file.Files.move(
+                from.toPath(),
+                to.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING
+            )
         }
     }
 

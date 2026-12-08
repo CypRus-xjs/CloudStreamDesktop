@@ -18,10 +18,21 @@ interface DialogInterface {
         fun onCancel(dialog: DialogInterface?)
     }
 
+    fun interface OnMultiChoiceClickListener {
+        fun onClick(dialog: DialogInterface?, which: Int, isChecked: Boolean)
+    }
+
+    fun interface OnShowListener {
+        fun onShow(dialog: DialogInterface?)
+    }
+
     companion object {
         const val BUTTON_POSITIVE = -1
         const val BUTTON_NEGATIVE = -2
         const val BUTTON_NEUTRAL = -3
+        const val BUTTON1 = BUTTON_POSITIVE
+        const val BUTTON2 = BUTTON_NEGATIVE
+        const val BUTTON3 = BUTTON_NEUTRAL
     }
 }
 

@@ -227,6 +227,8 @@ object DesktopPlayer {
     }
 
     var isPlaying by mutableStateOf(false)
+    /** True from VLC's `finished` event until the next play() call, so the player can offer the next episode. */
+    var playbackEnded by mutableStateOf(false)
     var isBuffering by mutableStateOf(false)
     var position by mutableFloatStateOf(0f)
     var currentTimeMs by mutableLongStateOf(0L)
@@ -475,6 +477,7 @@ object DesktopPlayer {
             override fun finished(mediaPlayer: MediaPlayer) {
                 SwingUtilities.invokeLater {
                     isPlaying = false
+                    playbackEnded = true
                     position = 1.0f
                 }
             }
@@ -626,6 +629,7 @@ object DesktopPlayer {
         currentTimeMs = 0L
         position = 0f
         isPlaying = false
+        playbackEnded = false
         isBuffering = true
         tracksReady = false
         hasVideo = false
@@ -732,6 +736,7 @@ object DesktopPlayer {
         position = 0f
         totalDurationMs = 0L
         isPlaying = false
+        playbackEnded = false
         lastError = null
         isBuffering = true
         return CompletableFuture.runAsync({
@@ -923,6 +928,7 @@ object DesktopPlayer {
         val request = playRequestGeneration.incrementAndGet()
         pendingStartMs = 0L
         isPlaying = false
+        playbackEnded = false
         isBuffering = false
         if (player != null) {
             lifecycleExecutor.execute {
