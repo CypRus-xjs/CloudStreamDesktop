@@ -28,9 +28,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.CircleShape
@@ -43,8 +45,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -70,27 +70,42 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lagradost.cloudstream3.APIHolder
+import com.lagradost.cloudstream3.Episode
+import com.lagradost.cloudstream3.LoadResponse.Companion.getImdbId
+import com.lagradost.cloudstream3.LoadResponse.Companion.getMalId
+import com.lagradost.cloudstream3.LoadResponse.Companion.getTMDbId
+import com.lagradost.cloudstream3.TvSeriesLoadResponse
+import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream4.core.DesktopStorage
 import com.lagradost.cloudstream4.core.HistoryItem
 import com.lagradost.cloudstream4.core.SkipButtonKind
 import com.lagradost.cloudstream4.core.selectSkipButton
+import com.lagradost.cloudstream4.core.shouldOfferNextEpisode
+import com.lagradost.cloudstream4.navigation.NavDestination
 import com.lagradost.cloudstream4.navigation.NavigationManager
 import com.lagradost.cloudstream4.navigation.PlaybackSource
 import com.lagradost.cloudstream4.navigation.handleSourceListKey
 import com.lagradost.cloudstream4.navigation.sortPlaybackSources
+import com.lagradost.cloudstream4.ui.components.PlayerControlBar
+import com.lagradost.cloudstream4.ui.components.PlayerTransportCluster
 import com.lagradost.cloudstream4.ui.components.ShiopaIcon
 import com.lagradost.cloudstream4.ui.theme.ShiopaStyle
 import com.lagradost.cloudstream4.playback.DesktopPlayer
 import com.lagradost.cloudstream4.playback.fractionToMs
+import coil3.compose.AsyncImage
 import com.lagradost.cloudstream4.playback.msToFraction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import javax.swing.JFileChooser
 import javax.swing.SwingUtilities
 import java.awt.event.MouseAdapter
@@ -103,6 +118,25 @@ import java.awt.event.MouseEvent
  */
 fun shouldSaveHistory(lastSaveMs: Long, nowMs: Long, intervalMs: Long = 5_000L): Boolean =
     nowMs - lastSaveMs >= intervalMs
+
+/** The episode that follows the playing one, in provider listing order. */
+data class NextEpisodeTarget(val episode: Episode, val flatIndex: Int, val hasFollowing: Boolean)
+
+/**
+ * Resolve the episode that follows [episodeIndex] in the provider's own listing,
+ * crossing season boundaries the way the episode lists are ordered. Pure: null
+ * for movies, unknown/ambiguous episodes, and the last episode, so the player
+ * never invents a "next" entry the source did not publish.
+ */
+fun findNextEpisode(episodes: List<Episode>, episodeIndex: Int?, seasonIndex: Int?): NextEpisodeTarget? {
+    if (episodeIndex == null || episodes.isEmpty()) return null
+    val current = episodes.indexOfFirst { ep ->
+        ep.episode == episodeIndex && (seasonIndex == null || ep.season == seasonIndex)
+    }
+    if (current < 0 || current >= episodes.lastIndex) return null
+    val nextIndex = current + 1
+    return NextEpisodeTarget(episodes[nextIndex], nextIndex, nextIndex < episodes.lastIndex)
+}
 
 @Composable
 fun PlayerScreen(
@@ -155,10 +189,171 @@ fun PlayerScreen(
 
     var showAudioDialog by remember { mutableStateOf(false) }
     var showSubtitleDialog by remember { mutableStateOf(false) }
-    var showSpeedMenu by remember { mutableStateOf(false) }
-    var showResizeMenu by remember { mutableStateOf(false) }
+    // Speed/resize dropdowns live inside PlayerControlBar (they anchor to their
+    // own buttons); this mirrors whether one is open so the auto-hide timer
+    // keeps the bar up while a menu is showing.
+    var speedOrResizeMenuOpen by remember { mutableStateOf(false) }
     var showSourceDialog by remember { mutableStateOf(false) }
     val playerListScope = rememberCoroutineScope()
+
+    // End-of-episode handoff state. The next episode is resolved through the
+    // owning provider (the series page is the only source of its episode list),
+    // then pushed as a new Player destination. Player→Player replacement keeps
+    // this same PlayerScreen composition, so normal playback/history/marker
+    // paths take over without a teardown race.
+    var nextEpisodeLoading by remember(url, episodeIndex, seasonIndex) { mutableStateOf(false) }
+    var nextEpisodeError by remember(url, episodeIndex, seasonIndex) { mutableStateOf<String?>(null) }
+
+    // The series response is loaded once per playback and kept: the up-next
+    // handoff and the episode sidebar read the same list, so opening the list
+    // never re-queries the provider.
+    var loadedSeries by remember(url, apiName) { mutableStateOf<TvSeriesLoadResponse?>(null) }
+
+    suspend fun ensureSeries(): TvSeriesLoadResponse? {
+        loadedSeries?.let { return it }
+        val provider = apiName?.let { APIHolder.getApiFromNameNull(it) } ?: return null
+        val series = withContext(Dispatchers.IO) {
+            runCatching { provider.load(url) as? TvSeriesLoadResponse }.getOrNull()
+        }
+        if (series != null) loadedSeries = series
+        return series
+    }
+
+    suspend fun loadEpisodeDestination(
+        episode: Episode,
+        flatIndex: Int,
+        hasFollowing: Boolean
+    ): NavDestination.Player? {
+        val provider = apiName?.let { APIHolder.getApiFromNameNull(it) } ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val series = ensureSeries() ?: return@runCatching null
+                val links = mutableListOf<ExtractorLink>()
+                withTimeoutOrNull(25_000L) {
+                    provider.loadLinks(
+                        data = episode.data,
+                        isCasting = false,
+                        subtitleCallback = { },
+                        callback = { link ->
+                            synchronized(links) {
+                                if (links.none { it.url == link.url }) links += link
+                            }
+                        }
+                    )
+                }
+                val resolved = synchronized(links) { links.toList() }
+                if (resolved.isEmpty()) return@runCatching null
+                val sorted = sortPlaybackSources(resolved, { it.name }, { it.quality })
+                val best = sorted.first()
+                NavDestination.Player(
+                    url = url,
+                    title = series.name.ifBlank { title },
+                    episodeTitle = episode.name,
+                    mediaUrl = best.url,
+                    mediaHeaders = best.getAllHeaders(),
+                    apiName = apiName,
+                    episodeIndex = episode.episode,
+                    seasonIndex = episode.season,
+                    startPositionMs = 0L,
+                    posterUrl = posterUrl ?: series.posterUrl,
+                    sources = sorted.map { link ->
+                        PlaybackSource(
+                            link.name, link.url, link.quality,
+                            if (link.isM3u8) "HLS" else if (link.isDash) "DASH" else "Direct",
+                            link.getAllHeaders()
+                        )
+                    },
+                    tvTypeName = series.type.name,
+                    year = series.year,
+                    malId = series.getMalId()?.toIntOrNull(),
+                    tmdbId = series.getTMDbId(),
+                    imdbId = series.getImdbId(),
+                    absoluteEpisodeIndex = flatIndex + 1,
+                    hasNextEpisode = hasFollowing
+                )
+            }.getOrNull()
+        }
+    }
+
+    suspend fun loadNextDestination(): NavDestination.Player? {
+        val series = ensureSeries() ?: return null
+        val next = findNextEpisode(series.episodes, episodeIndex, seasonIndex) ?: return null
+        return loadEpisodeDestination(next.episode, next.flatIndex, next.hasFollowing)
+    }
+
+    // The resolved handoff is cached: it is prefetched as soon as the up-next
+    // card appears, so the card can name the episode and pressing it navigates
+    // straight away instead of querying the provider a second time.
+    var nextEpisodeDestination by remember(url, episodeIndex, seasonIndex) {
+        mutableStateOf<NavDestination.Player?>(null)
+    }
+
+    fun playNextEpisode() {
+        nextEpisodeDestination?.let { cached ->
+            nextEpisodeError = null
+            NavigationManager.replace(cached)
+            return
+        }
+        if (nextEpisodeLoading) return
+        nextEpisodeLoading = true
+        nextEpisodeError = null
+        playerListScope.launch {
+            val destination = loadNextDestination()
+            nextEpisodeLoading = false
+            if (destination == null) {
+                nextEpisodeError =
+                    "Could not load the next episode. Try again, or pick it from the episode list."
+                return@launch
+            }
+            nextEpisodeDestination = destination
+            NavigationManager.replace(destination)
+        }
+    }
+
+    // Episode sidebar. Every episode the provider published is listed here, so
+    // any of them can be started without leaving playback. The list is only
+    // fetched when the sidebar is first opened.
+    val episodeKeyOfCurrent = episodeIndex?.let { "${seasonIndex ?: 0}:$it" }
+    var showEpisodeSidebar by remember(url, apiName) { mutableStateOf(false) }
+    var episodeListLoading by remember(url, apiName) { mutableStateOf(false) }
+    var episodeListError by remember(url, apiName) { mutableStateOf<String?>(null) }
+    var episodeListAttempt by remember(url, apiName) { mutableIntStateOf(0) }
+    var pendingEpisodeKey by remember(url, apiName) { mutableStateOf<String?>(null) }
+    var episodeSwitchError by remember(url, apiName) { mutableStateOf<String?>(null) }
+    val sidebarEpisodes = loadedSeries?.episodes.orEmpty()
+
+    LaunchedEffect(showEpisodeSidebar, url, episodeListAttempt) {
+        if (!showEpisodeSidebar || loadedSeries != null) return@LaunchedEffect
+        episodeListLoading = true
+        episodeListError = null
+        val series = ensureSeries()
+        episodeListLoading = false
+        if (series == null) {
+            episodeListError =
+                "Could not load the episode list. Check the connection, then try again."
+        }
+    }
+
+    fun playEpisode(episode: Episode, flatIndex: Int) {
+        if (pendingEpisodeKey != null) return
+        pendingEpisodeKey = episodeKey(episode)
+        episodeSwitchError = null
+        playerListScope.launch {
+            val destination = loadEpisodeDestination(
+                episode = episode,
+                flatIndex = flatIndex,
+                hasFollowing = flatIndex < sidebarEpisodes.lastIndex
+            )
+            pendingEpisodeKey = null
+            if (destination == null) {
+                episodeSwitchError = "Could not start that episode. Try another one."
+                return@launch
+            }
+            showEpisodeSidebar = false
+            NavigationManager.replace(destination)
+        }
+    }
+
     // Artwork-derived accent for player UI only (seek bar, active controls,
     // selection highlights). Cached by artwork URL; falls back to CloudStream
     // red. Resolved off the UI thread; never tints the video image.
@@ -269,10 +464,10 @@ fun PlayerScreen(
     // OTT-style behavior: hide shortly after active playback goes idle; keep
     // controls available while paused, loading, or choosing a track/source.
     LaunchedEffect(lastInteractionTime, controlsVisible, DesktopPlayer.isPlaying,
-        DesktopPlayer.isBuffering, showAudioDialog, showSubtitleDialog, showSpeedMenu,
-        showResizeMenu, showSourceDialog
+        DesktopPlayer.isBuffering, showAudioDialog, showSubtitleDialog,
+        speedOrResizeMenuOpen, showSourceDialog
     ) {
-        val menuOpen = showAudioDialog || showSubtitleDialog || showSpeedMenu || showResizeMenu || showSourceDialog
+        val menuOpen = showAudioDialog || showSubtitleDialog || speedOrResizeMenuOpen || showSourceDialog
         if (controlsVisible && DesktopPlayer.isPlaying && !DesktopPlayer.isBuffering && !menuOpen) {
             delay(1800)
             controlsVisible = false
@@ -553,83 +748,34 @@ fun PlayerScreen(
                 }
 
                 // Center transport cluster in a frosted pill for clear hierarchy
-                Box(
+                PlayerTransportCluster(
+                    accent = playerAccentColor,
+                    isPlaying = DesktopPlayer.isPlaying,
+                    seekSeconds = DesktopStorage.settings.defaultSeekSeconds,
+                    onPlayPause = { DesktopPlayer.togglePlay() },
+                    onSeekBack = {
+                        DesktopPlayer.seekRelative(-DesktopStorage.settings.defaultSeekSeconds.toLong())
+                    },
+                    onSeekForward = {
+                        DesktopPlayer.seekRelative(DesktopStorage.settings.defaultSeekSeconds.toLong())
+                    },
                     modifier = Modifier.align(Alignment.Center)
-                ) {
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(36.dp),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
-                    ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-                    ) {
-                        // Rewind 10s
-                        Box(
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.5f))
-                                .clickable { DesktopPlayer.seekRelative(-DesktopStorage.settings.defaultSeekSeconds.toLong()) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                ShiopaIcon(icon = ShiopaIcon.VideoRewind, size = 23.dp, tint = Color.White, strokeWidth = 1.8.dp)
-                                Text("${DesktopStorage.settings.defaultSeekSeconds}s", color = Color.White.copy(alpha = 0.78f), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
+                )
 
-                        // Big Play / Pause
-                        Box(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .shadow(12.dp, CircleShape)
-                                .clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(playerAccentColor, playerAccentColor.copy(alpha = 0.72f))))
-                                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-                                .clickable { DesktopPlayer.togglePlay() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            ShiopaIcon(
-                                icon = if (DesktopPlayer.isPlaying) ShiopaIcon.Pause else ShiopaIcon.Play,
-                                size = 27.dp,
-                                tint = Color.White,
-                                strokeWidth = 0.dp
-                            )
-                        }
-
-                        // Forward 10s
-                        Box(
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.5f))
-                                .clickable { DesktopPlayer.seekRelative(DesktopStorage.settings.defaultSeekSeconds.toLong()) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                ShiopaIcon(icon = ShiopaIcon.VideoForward, size = 23.dp, tint = Color.White, strokeWidth = 1.8.dp)
-                                Text("${DesktopStorage.settings.defaultSeekSeconds}s", color = Color.White.copy(alpha = 0.78f), fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                    }
-                }
-
-                // Bottom Gradient & Controls Bar (roomier in fullscreen)
+                // Bottom gradient & control bar (roomier in fullscreen). The bar
+                // itself is PlayerControlBar; this only supplies state and the
+                // scrub preview bubble above it.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (isFullscreen) 150.dp else 130.dp)
+                        .height(if (isFullscreen) 168.dp else 148.dp)
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.95f))
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.94f))
                             )
                         )
-                        .padding(horizontal = if (isFullscreen) 48.dp else 24.dp, vertical = 12.dp)
+                        .padding(horizontal = if (isFullscreen) 40.dp else 20.dp, vertical = 10.dp)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter)) {
                         // Seek Bar: click jumps, drag scrubs with a live preview,
@@ -645,26 +791,20 @@ fun PlayerScreen(
                         var scrubFraction by remember { mutableStateOf<Float?>(null) }
                         val scrubbing = scrubFraction != null
                         val sliderValue = scrubFraction ?: liveProgress
-                        val seekHoverSource = remember { MutableInteractionSource() }
-                        val seekHovered by seekHoverSource.collectIsHoveredAsState()
-                        val seekActive = scrubbing || seekHovered
 
-                        if (seekActive) {
+                        if (scrubbing) {
                             Box(
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+                                modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Surface(
-                                    color = Color.Black.copy(alpha = 0.75f),
-                                    shape = RoundedCornerShape(12.dp)
+                                    color = Color.Black.copy(alpha = 0.80f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f))
                                 ) {
                                     Text(
                                         text = if (scrubDuration > 0) {
-                                            if (scrubbing) {
-                                                "${formatMs(fractionToMs(sliderValue, scrubDuration))} → ${formatMs(scrubDuration)}"
-                                            } else {
-                                                formatMs(DesktopPlayer.currentTimeMs)
-                                            }
+                                            "${formatMs(fractionToMs(sliderValue, scrubDuration))} → ${formatMs(scrubDuration)}"
                                         } else {
                                             "${(sliderValue * 100).toInt()}%"
                                         },
@@ -677,204 +817,43 @@ fun PlayerScreen(
                             }
                         }
 
-                        Slider(
-                            value = sliderValue,
-                            onValueChange = { scrubFraction = it },
-                            onValueChangeFinished = {
-                                val target = scrubFraction
+                        PlayerControlBar(
+                            accent = playerAccentColor,
+                            isPlaying = DesktopPlayer.isPlaying,
+                            positionFraction = sliderValue,
+                            currentLabel = formatMs(DesktopPlayer.currentTimeMs),
+                            durationLabel = formatMs(DesktopPlayer.totalDurationMs),
+                            volumeFraction = DesktopPlayer.volume / 100f,
+                            muted = DesktopPlayer.isMuted || DesktopPlayer.volume == 0,
+                            speedLabel = "${DesktopPlayer.playbackSpeed}x",
+                            sizeLabel = DesktopPlayer.resizeMode.label,
+                            audioLabel = if (!DesktopPlayer.tracksReady) "Audio …" else "Audio",
+                            subtitlesActive = DesktopPlayer.selectedSubtitleTrackId != -1,
+                            showSourceButton = sources.isNotEmpty(),
+                            isFullscreen = isFullscreen,
+                            onTogglePlay = { DesktopPlayer.togglePlay() },
+                            onScrub = { scrubFraction = it },
+                            onSeekCommit = { fraction ->
                                 scrubFraction = null
-                                if (target != null) {
-                                    if (scrubDuration > 0) {
-                                        DesktopPlayer.seekToTime(fractionToMs(target, scrubDuration))
-                                    } else {
-                                        DesktopPlayer.seekTo(target)
-                                    }
+                                if (scrubDuration > 0) {
+                                    DesktopPlayer.seekToTime(fractionToMs(fraction, scrubDuration))
+                                } else {
+                                    DesktopPlayer.seekTo(fraction)
                                 }
                             },
-                            modifier = Modifier.fillMaxWidth().height(24.dp)
-                                .hoverable(interactionSource = seekHoverSource),
-                            colors = SliderDefaults.colors(
-                                thumbColor = playerAccentColor,
-                                activeTrackColor = playerAccentColor,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.3f)
-                            )
+                            onToggleMute = { DesktopPlayer.togglePlayerMute() },
+                            onVolumeChange = { DesktopPlayer.setPlayerVolume((it * 100).toInt()) },
+                            onSelectSpeed = { DesktopPlayer.setSpeed(it) },
+                            onSelectResize = { DesktopPlayer.changeResizeMode(it) },
+                            onAudio = { showAudioDialog = true },
+                            onSubtitles = { showSubtitleDialog = true },
+                            onSource = { showSourceDialog = true },
+                            onToggleFullscreen = onToggleFullscreen,
+                            showEpisodes = episodeIndex != null,
+                            episodesActive = showEpisodeSidebar,
+                            onEpisodes = { showEpisodeSidebar = !showEpisodeSidebar },
+                            onMenuExpandedChange = { open -> speedOrResizeMenuOpen = open }
                         )
-
-                        // Bottom Control Row
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Left: Play/Pause, Volume, Time
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = if (DesktopPlayer.isPlaying) "❚❚" else "▶",
-                                    fontSize = 18.sp,
-                                    color = Color.White,
-                                    modifier = Modifier
-                                        .clickable { DesktopPlayer.togglePlay() }
-                                        .padding(horizontal = 8.dp)
-                                )
-
-                                Spacer(modifier = Modifier.width(8.dp))
-
-                                // Volume icon + slider
-                                Text(
-                                    text = if (DesktopPlayer.isMuted || DesktopPlayer.volume == 0) "🔇" else "🔊",
-                                    fontSize = 16.sp,
-                                    color = Color.White,
-                                    modifier = Modifier.clickable { DesktopPlayer.togglePlayerMute() }
-                                )
-
-                                Spacer(modifier = Modifier.width(8.dp))
-
-                                Slider(
-                                    value = DesktopPlayer.volume.toFloat(),
-                                    onValueChange = { DesktopPlayer.setPlayerVolume(it.toInt()) },
-                                    valueRange = 0f..100f,
-                                    modifier = Modifier.width(90.dp).height(20.dp),
-                                    colors = SliderDefaults.colors(
-                                        thumbColor = playerAccentColor,
-                                        activeTrackColor = playerAccentColor,
-                                        inactiveTrackColor = Color.White.copy(alpha = 0.3f)
-                                    )
-                                )
-
-                                Spacer(modifier = Modifier.width(16.dp))
-
-                                // Current Time / Total Duration
-                                val curStr = formatMs(DesktopPlayer.currentTimeMs)
-                                val durStr = formatMs(DesktopPlayer.totalDurationMs)
-                                Text(
-                                    text = "$curStr / $durStr",
-                                    color = Color.White.copy(alpha = 0.85f),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-
-                            // Right: labeled mini actions with a clear visual hierarchy.
-                            // Each action keeps its existing behavior and dialog; only
-                            // the presentation is unified (value on top, label below).
-                            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                // Speed Selector
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Box {
-                                        Text(
-                                            text = "${DesktopPlayer.playbackSpeed}x",
-                                            color = Color.White,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier
-                                                .clickable { showSpeedMenu = true }
-                                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                                        )
-
-                                        DropdownMenu(
-                                            expanded = showSpeedMenu,
-                                            onDismissRequest = { showSpeedMenu = false }
-                                        ) {
-                                            for (spd in listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)) {
-                                                DropdownMenuItem(
-                                                    text = { Text("${spd}x") },
-                                                    onClick = {
-                                                        DesktopPlayer.setSpeed(spd)
-                                                        showSpeedMenu = false
-                                                    }
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Text("Speed", color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp)
-                                }
-
-                                // Resize Mode Selector (Fit / Fill / Original)
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Box {
-                                        Text(
-                                            text = "⛶ ${DesktopPlayer.resizeMode.label}",
-                                            color = Color.White,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier
-                                                .clickable { showResizeMenu = true }
-                                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                                        )
-
-                                        DropdownMenu(
-                                            expanded = showResizeMenu,
-                                            onDismissRequest = { showResizeMenu = false }
-                                        ) {
-                                            for (mode in DesktopPlayer.VideoResizeMode.entries) {
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Text(
-                                                            "${mode.label}${if (mode == DesktopPlayer.resizeMode) "  ✓" else ""}",
-                                                            fontWeight = if (mode == DesktopPlayer.resizeMode) FontWeight.Bold else FontWeight.Normal
-                                                        )
-                                                    },
-                                                    onClick = {
-                                                        DesktopPlayer.changeResizeMode(mode)
-                                                        showResizeMenu = false
-                                                    }
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Text("Size", color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp)
-                                }
-
-                                // Audio Track
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    ShiopaIcon(
-                                        icon = ShiopaIcon.Volume,
-                                        size = 20.dp,
-                                        tint = Color.White,
-                                        modifier = Modifier.clickable { showAudioDialog = true }
-                                    )
-                                    Text(
-                                        text = if (!DesktopPlayer.tracksReady) "Audio …" else "Audio",
-                                        color = Color.White.copy(alpha = 0.55f),
-                                        fontSize = 10.sp
-                                    )
-                                }
-
-                                // Subtitles
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    ShiopaIcon(
-                                        icon = ShiopaIcon.Subtitles,
-                                        size = 20.dp,
-                                        tint = Color.White,
-                                        modifier = Modifier.clickable { showSubtitleDialog = true }
-                                    )
-                                    Text("Subtitles", color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp)
-                                }
-
-                                if (sources.isNotEmpty()) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        ShiopaIcon(
-                                            icon = ShiopaIcon.Playlist,
-                                            size = 20.dp,
-                                            tint = Color.White,
-                                            modifier = Modifier.clickable { showSourceDialog = true }
-                                        )
-                                        Text("Source", color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp)
-                                    }
-                                }
-
-                                // Fullscreen Toggle
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    ShiopaIcon(
-                                        icon = ShiopaIcon.Fullscreen,
-                                        size = 21.dp,
-                                        tint = Color.White,
-                                        modifier = Modifier.clickable { onToggleFullscreen() }
-                                    )
-                                    Text("Full", color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp)
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -928,6 +907,122 @@ fun PlayerScreen(
                 }
             }
         }
+    }
+
+    // Up-next card. It sits outside the auto-hiding controls so it stays
+    // readable while the credits play and after the transport bar fades.
+    // Timing: offered from the moment the credits scene starts (or the
+    // last NEXT_EPISODE_FALLBACK_LEAD_MS when the episode has no credits
+    // markers), and kept through the end. Never on the intro or recap. The
+    // handoff is resolved while the card is up so pressing it is instant.
+    val offerNextEpisode = shouldOfferNextEpisode(
+        hasNextEpisode = hasNextEpisode,
+        positionMs = DesktopPlayer.currentTimeMs,
+        durationMs = DesktopPlayer.totalDurationMs,
+        range = skipRange,
+        playbackEnded = DesktopPlayer.playbackEnded
+    )
+
+    LaunchedEffect(offerNextEpisode) {
+        if (!offerNextEpisode) return@LaunchedEffect
+        if (nextEpisodeDestination != null || nextEpisodeLoading || nextEpisodeError != null) {
+            return@LaunchedEffect
+        }
+        nextEpisodeLoading = true
+        val destination = loadNextDestination()
+        nextEpisodeLoading = false
+        if (destination != null) {
+            nextEpisodeDestination = destination
+        } else {
+            nextEpisodeError =
+                "Could not load the next episode. Try again, or pick it from the episode list."
+        }
+    }
+
+    if (offerNextEpisode) {
+        Box(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp),
+            contentAlignment = Alignment.BottomEnd
+        ) {
+            Surface(
+                color = Color(0xF20B0B12),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
+            ) {
+                Column(
+                    modifier = Modifier.widthIn(max = 340.dp).padding(horizontal = 18.dp, vertical = 16.dp)
+                ) {
+                    Text(
+                        text = "UP NEXT",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = nextEpisodeError
+                            ?: when {
+                                nextEpisodeLoading -> "Preparing the next episode…"
+                                nextEpisodeDestination != null ->
+                                    "Up next: ${nextEpisodeDestination?.episodeTitle ?: "the next episode"}"
+                                else -> "The next episode is ready to play."
+                            },
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (nextEpisodeLoading) {
+                            CircularProgressIndicator(
+                                color = playerAccentColor,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text("Finding a source…", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(Color.White)
+                                    .focusable()
+                                    .clickable { playNextEpisode() }
+                                    .padding(horizontal = 18.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = if (nextEpisodeError != null) "Try again" else "Next Episode ▶",
+                                    color = Color.Black,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Episode sidebar: a right-hand sheet over the video, listing every
+    // episode so one can be started from here. It is independent of the
+    // auto-hiding transport bar.
+    if (showEpisodeSidebar) {
+        EpisodeSidebarSheet(
+            episodes = sidebarEpisodes,
+            loading = episodeListLoading,
+            loadError = episodeListError,
+            switchError = episodeSwitchError,
+            currentKey = episodeKeyOfCurrent,
+            pendingKey = pendingEpisodeKey,
+            seriesThumb = loadedSeries?.posterUrl ?: posterUrl,
+            accent = playerAccentColor,
+            onClose = { showEpisodeSidebar = false },
+            onRetry = { episodeListAttempt += 1 },
+            onPlayEpisode = { episode, index -> playEpisode(episode, index) }
+        )
     }
 
     // Audio Track Selection Dialog
@@ -1156,6 +1251,304 @@ fun PlayerScreen(
     // setup, and previously stored marks are still honored by the lookup.
     // (Manual capture rows removed with the setup dialog; kept functions below
     // are the jump button used by automatic detection.)
+}
+
+/**
+ * Right-hand episode sheet for the player: every episode the provider listed,
+ * the one playing now, and a row that starts any other. Purely presentational —
+ * the caller owns loading, the failures, and the act of starting an episode.
+ */
+@Composable
+private fun EpisodeSidebarSheet(
+    episodes: List<Episode>,
+    loading: Boolean,
+    loadError: String?,
+    switchError: String?,
+    currentKey: String?,
+    pendingKey: String?,
+    seriesThumb: String?,
+    accent: Color,
+    onClose: () -> Unit,
+    onRetry: () -> Unit,
+    onPlayEpisode: (Episode, Int) -> Unit
+) {
+    Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.End) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .background(Color.Black.copy(alpha = 0.32f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onClose() }
+        )
+        Surface(
+            color = Color(0xF70B0B12),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+            modifier = Modifier.fillMaxHeight().width(384.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Episodes",
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = when {
+                                episodes.isEmpty() -> "Series episodes"
+                                episodes.size == 1 -> "1 episode"
+                                else -> "${episodes.size} episodes"
+                            },
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 11.5.sp
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .clickable { onClose() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ShiopaIcon(
+                            icon = ShiopaIcon.Close,
+                            size = 13.dp,
+                            tint = Color.White.copy(alpha = 0.75f)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Box(modifier = Modifier.weight(1f)) {
+                    when {
+                        loading && episodes.isEmpty() -> Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            CircularProgressIndicator(
+                                color = accent,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Loading episodes…",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 12.5.sp
+                            )
+                        }
+
+                        loadError != null -> Column(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = loadError ?: "",
+                                color = Color.White.copy(alpha = 0.8f),
+                                fontSize = 12.5.sp
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(Color.White)
+                                    .clickable { onRetry() }
+                                    .padding(horizontal = 18.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = "Try again",
+                                    color = Color.Black,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        episodes.isEmpty() -> Text(
+                            text = "This provider did not list any episodes for this series.",
+                            color = Color.White.copy(alpha = 0.7f),
+                            fontSize = 12.5.sp
+                        )
+
+                        else -> {
+                            val sidebarListState = rememberLazyListState()
+                            // Open on the playing row (plus one above it for
+                            // context) instead of at episode one: provider
+                            // lists can run to hundreds of rows. currentIndex
+                            // changes from -1 to the real index when the list
+                            // arrives, so keying on it alone covers loading.
+                            val currentIndex = episodes.indexOfFirst {
+                                episodeKey(it) == currentKey
+                            }
+                            LaunchedEffect(currentIndex) {
+                                if (currentIndex >= 0) {
+                                    sidebarListState.scrollToItem(
+                                        (currentIndex - 1).coerceAtLeast(0)
+                                    )
+                                }
+                            }
+                            LazyColumn(
+                                state = sidebarListState,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                itemsIndexed(episodes) { index, episode ->
+                                    val key = episodeKey(episode)
+                                    EpisodeListRow(
+                                        positionLabel = episodeLabel(episode, episodes),
+                                        title = episode.name
+                                            ?: "Episode ${episode.episode ?: "?"}",
+                                        thumbUrl = episode.posterUrl
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?: seriesThumb,
+                                        active = key == currentKey,
+                                        busy = key == pendingKey,
+                                        accent = accent,
+                                        onClick = {
+                                            if (key == currentKey) {
+                                                onClose()
+                                            } else {
+                                                onPlayEpisode(episode, index)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (switchError != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = switchError ?: "",
+                        color = Color(0xFFFF8A8A),
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * One row of the player's episode sidebar: the provider's own artwork, its
+ * numbering, the episode name, and whether it is the one playing now.
+ */
+@Composable
+private fun EpisodeListRow(
+    positionLabel: String,
+    title: String,
+    thumbUrl: String?,
+    active: Boolean,
+    busy: Boolean,
+    accent: Color,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                when {
+                    active -> accent.copy(alpha = 0.16f)
+                    hovered -> Color.White.copy(alpha = 0.07f)
+                    else -> Color.Transparent
+                }
+            )
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // 16:9 frame; when the provider ships no episode still the series poster
+        // stands in, and with neither the row keeps the frame with a glyph so
+        // the list never jitters between rows of different heights.
+        Box(
+            modifier = Modifier
+                .size(width = 96.dp, height = 54.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(Color.White.copy(alpha = 0.07f)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (!thumbUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = thumbUrl,
+                    contentDescription = title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                ShiopaIcon(
+                    icon = ShiopaIcon.EpisodeList,
+                    size = 18.dp,
+                    tint = Color.White.copy(alpha = 0.35f)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            Text(
+                text = positionLabel,
+                color = if (active) accent else Color.White.copy(alpha = 0.45f),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = title,
+                color = if (active) Color.White else Color.White.copy(alpha = 0.88f),
+                fontSize = 12.5.sp,
+                lineHeight = 16.sp,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+
+        if (busy) {
+            CircularProgressIndicator(
+                color = accent,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(14.dp)
+            )
+        } else if (active) {
+            Text(
+                text = "NOW",
+                color = accent,
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 8.dp)
+            )
+        }
+    }
+}
+
+/** Stable identity of an episode inside one series ("season:episode"). */
+private fun episodeKey(episode: Episode): String =
+    "${episode.season ?: 0}:${episode.episode ?: 0}"
+
+/** "E4", or "S2 E4" when the series numbers more than one season. */
+private fun episodeLabel(episode: Episode, all: List<Episode>): String {
+    val seasons = all.mapNotNull { it.season }.distinct()
+    val number = episode.episode?.toString() ?: "?"
+    return if (seasons.size > 1 && episode.season != null) {
+        "S${episode.season} E$number"
+    } else {
+        "E$number"
+    }
 }
 
 @Composable

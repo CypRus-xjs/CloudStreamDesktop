@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lagradost.cloudstream4.ui.theme.ShiopaStyle
@@ -32,7 +33,8 @@ import kotlin.math.sin
 enum class ShiopaIcon {
     Home, Explore, Watchlist, Downloads, History, Extensions, Settings,
     Search, User, ChevronLeft, ChevronRight, ChevronDown, Play, Pause,
-    VideoRewind, VideoForward, Volume, Subtitles, Playlist, Fullscreen,
+    SeekBack, SeekForward, Volume, VolumeMute, AudioTrack, Speed,
+    AspectRatio, FullscreenExit, Subtitles, Playlist, EpisodeList, Fullscreen,
     Plus, Check, Close
 }
 
@@ -233,24 +235,49 @@ fun ShiopaIcon(
                 drawRoundRect(tint, Offset(extent * 0.58f, top), Size(barWidth, barHeight), CornerRadius(extent * 0.04f))
             }
 
-            ShiopaIcon.VideoRewind, ShiopaIcon.VideoForward -> {
-                val backward = icon == ShiopaIcon.VideoRewind
-                fun triangle(points: List<Offset>) {
-                    drawPath(Path().apply {
-                        moveTo(points[0].x, points[0].y)
-                        lineTo(points[1].x, points[1].y)
-                        lineTo(points[2].x, points[2].y)
-                        close()
-                    }, tint)
-                }
-                if (backward) {
-                    drawRoundRect(tint, Offset(p(2f, 5f).x, p(2f, 5f).y), Size(extent * 0.09f, extent * 0.5f), CornerRadius(extent * 0.04f))
-                    triangle(listOf(p(10f, 4f), p(4f, 10f), p(10f, 16f)))
-                    triangle(listOf(p(17f, 4f), p(11f, 10f), p(17f, 16f)))
-                } else {
-                    drawRoundRect(tint, Offset(p(18f, 5f).x, p(18f, 5f).y), Size(extent * 0.09f, extent * 0.5f), CornerRadius(extent * 0.04f))
-                    triangle(listOf(p(3f, 4f), p(9f, 10f), p(3f, 16f)))
-                    triangle(listOf(p(10f, 4f), p(16f, 10f), p(10f, 16f)))
+            // Skip back / forward: one open ring with a filled arrowhead at
+            // the top, mirrored for the forward direction — the same shape as
+            // the seek steps on every other player, instead of the boxed
+            // double-triangle "chapter" marks this used to draw.
+            ShiopaIcon.SeekBack, ShiopaIcon.SeekForward -> {
+                val center = p(10f, 10.2f)
+                val radius = extent * 0.31f
+                val startAngle = 302f
+                val theta = startAngle * (Math.PI / 180.0)
+                val end = Offset(
+                    center.x + radius * cos(theta).toFloat(),
+                    center.y + radius * sin(theta).toFloat()
+                )
+                // Tangent of counter-clockwise travel at the arrowhead, and the
+                // ring's own normal, so the head sits square on the arc end.
+                val tangent = Offset(sin(theta).toFloat(), -cos(theta).toFloat())
+                val normal = Offset(cos(theta).toFloat(), sin(theta).toFloat())
+                val head = radius * 0.66f
+                scale(if (icon == ShiopaIcon.SeekForward) -1f else 1f, 1f, center) {
+                    drawArc(
+                        color = tint,
+                        startAngle = startAngle,
+                        sweepAngle = 274f,
+                        useCenter = false,
+                        topLeft = Offset(center.x - radius, center.y - radius),
+                        size = Size(radius * 2f, radius * 2f),
+                        style = Stroke(width = strokeWidth.toPx(), cap = StrokeCap.Round)
+                    )
+                    drawPath(
+                        Path().apply {
+                            moveTo(end.x + tangent.x * head, end.y + tangent.y * head)
+                            lineTo(
+                                end.x + normal.x * head * 0.8f,
+                                end.y + normal.y * head * 0.8f
+                            )
+                            lineTo(
+                                end.x - normal.x * head * 0.8f,
+                                end.y - normal.y * head * 0.8f
+                            )
+                            close()
+                        },
+                        tint
+                    )
                 }
             }
 
@@ -274,6 +301,74 @@ fun ShiopaIcon(
                 }
             }
 
+            ShiopaIcon.VolumeMute -> {
+                drawPath(Path().apply {
+                    moveTo(p(2.8f, 8f).x, p(2.8f, 8f).y)
+                    lineTo(p(6.1f, 8f).x, p(6.1f, 8f).y)
+                    lineTo(p(10.7f, 4.3f).x, p(10.7f, 4.3f).y)
+                    lineTo(p(10.7f, 15.7f).x, p(10.7f, 15.7f).y)
+                    lineTo(p(6.1f, 12f).x, p(6.1f, 12f).y)
+                    lineTo(p(2.8f, 12f).x, p(2.8f, 12f).y)
+                    close()
+                }, tint)
+                line(12.9f, 8.1f, 17.1f, 12.3f)
+                line(17.1f, 8.1f, 12.9f, 12.3f)
+            }
+
+            // Audio track: five equaliser bars around the centre line.
+            ShiopaIcon.AudioTrack -> {
+                listOf(
+                    3.2f to 3.4f,
+                    6.6f to 6f,
+                    10f to 7.6f,
+                    13.4f to 5.2f,
+                    16.8f to 2.6f
+                ).forEach { (x, half) ->
+                    line(x, 10f - half, x, 10f + half)
+                }
+            }
+
+            // Playback speed: 240 degree gauge with a needle.
+            ShiopaIcon.Speed -> {
+                val center = p(10f, 10f)
+                val radius = extent * 0.355f
+                drawArc(
+                    color = tint,
+                    startAngle = 150f,
+                    sweepAngle = 240f,
+                    useCenter = false,
+                    topLeft = Offset(center.x - radius, center.y - radius),
+                    size = Size(radius * 2f, radius * 2f),
+                    style = stroke
+                )
+                line(10f, 10f, 13.3f, 7.7f)
+                drawCircle(tint, radius = extent * 0.05f, center = center)
+            }
+
+            // Resize / fit: a screen frame with inward width arrows.
+            ShiopaIcon.AspectRatio -> {
+                drawRoundRect(
+                    tint,
+                    Offset(p(2.4f, 5f).x, p(2.4f, 5f).y),
+                    Size(extent * 0.76f, extent * 0.5f),
+                    CornerRadius(extent * 0.07f),
+                    style = stroke
+                )
+                line(7.2f, 10f, 12.8f, 10f)
+                line(7.2f, 10f, 8.9f, 8.3f)
+                line(7.2f, 10f, 8.9f, 11.7f)
+                line(12.8f, 10f, 11.1f, 8.3f)
+                line(12.8f, 10f, 11.1f, 11.7f)
+            }
+
+            // Exit fullscreen: arrows pointing inward, the mirror of Fullscreen.
+            ShiopaIcon.FullscreenExit -> {
+                line(3.4f, 3.4f, 8f, 8f)
+                path { moveTo(p(8f, 4.6f).x, p(8f, 4.6f).y); lineTo(p(8f, 8f).x, p(8f, 8f).y); lineTo(p(4.6f, 8f).x, p(4.6f, 8f).y) }
+                line(16.6f, 16.6f, 12f, 12f)
+                path { moveTo(p(12f, 15.4f).x, p(12f, 15.4f).y); lineTo(p(12f, 12f).x, p(12f, 12f).y); lineTo(p(15.4f, 12f).x, p(15.4f, 12f).y) }
+            }
+
             ShiopaIcon.Subtitles -> {
                 drawRoundRect(tint, Offset(p(2f, 4f).x, p(2f, 4f).y), Size(extent * 0.8f, extent * 0.58f), CornerRadius(extent * 0.09f), style = stroke)
                 line(5f, 9f, 9f, 9f)
@@ -287,6 +382,13 @@ fun ShiopaIcon(
                 line(8f, 5f, 17f, 5f)
                 line(8f, 10f, 17f, 10f)
                 line(8f, 15f, 17f, 15f)
+            }
+
+            ShiopaIcon.EpisodeList -> {
+                drawRoundRect(tint, Offset(p(2.6f, 3.4f).x, p(2.6f, 3.4f).y), Size(extent * 0.17f, extent * 0.66f), CornerRadius(extent * 0.05f), style = stroke)
+                line(8.4f, 5.4f, 17.2f, 5.4f)
+                line(8.4f, 10f, 17.2f, 10f)
+                line(8.4f, 14.6f, 14.6f, 14.6f)
             }
 
             ShiopaIcon.Fullscreen -> {
