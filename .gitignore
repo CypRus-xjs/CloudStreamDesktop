@@ -240,5 +240,5 @@ artifacts/*.msi
 artifacts/*.sha256
 !artifacts/CloudStream-1.0.1.msi
 !artifacts/CloudStream-1.0.1.msi.sha256
-!artifacts/CloudStream-1.1.5.msi
-!artifacts/CloudStream-1.1.5.msi.sha256
+!artifacts/CloudStream-1.1.6.msi
+!artifacts/CloudStream-1.1.6.msi.sha256
