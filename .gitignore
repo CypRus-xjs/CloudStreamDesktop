@@ -235,10 +235,8 @@ fabric.properties
 /.kotlin/
 /inspect_video.py
 
-# Installer builds: keep only the current release MSI in git
+# Installer builds live in GitHub Releases, not in git (1.0.1 predates that)
 artifacts/*.msi
 artifacts/*.sha256
 !artifacts/CloudStream-1.0.1.msi
 !artifacts/CloudStream-1.0.1.msi.sha256
-!artifacts/CloudStream-1.1.6.msi
-!artifacts/CloudStream-1.1.6.msi.sha256

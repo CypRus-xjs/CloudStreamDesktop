@@ -15,10 +15,10 @@ This repository currently focuses on Windows. It is not an official release of t
 
 ## Download and install (Windows)
 
-The latest verified build is [CloudStream-1.1.6.msi](artifacts/CloudStream-1.1.6.msi) (about 85 MB). It is a development build, not a stable release.
+The latest verified build is [CloudStream.msi](https://github.com/iZana-xjs/CloudStreamDesktop/releases/latest/download/CloudStream.msi) (about 85 MB, currently 1.1.6). It is a development build, not a stable release. Every version is also listed under [Releases](https://github.com/iZana-xjs/CloudStreamDesktop/releases).
 
 1. Download the MSI from the link above.
-2. Optionally verify the download: run `Get-FileHash .\CloudStream-1.1.6.msi -Algorithm SHA256` in PowerShell and compare it with the digest in [CloudStream-1.1.6.msi.sha256](artifacts/CloudStream-1.1.6.msi.sha256) (the hash is the part before `*`).
+2. Optionally verify the download: run `Get-FileHash .\CloudStream.msi -Algorithm SHA256` in PowerShell and compare it with the digest in [CloudStream.msi.sha256](https://github.com/iZana-xjs/CloudStreamDesktop/releases/latest/download/CloudStream.msi.sha256) (the hash is the part before `*`).
 3. Run the MSI. It is not code-signed, so SmartScreen may show "Windows protected your PC" — choose **More info**, then **Run anyway**.
 4. The install is per-user and needs no administrator rights. It defaults to `%LOCALAPPDATA%\CloudStream` and lets you choose another folder; it adds Start menu and desktop shortcuts.
 5. Launch **CloudStream** from the Start menu, then follow *First run* below.
