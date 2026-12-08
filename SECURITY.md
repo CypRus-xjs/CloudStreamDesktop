@@ -1,19 +1,36 @@
-# Security notes
+# Security policy
 
-CloudStream Desktop is still under development and has not had a professional security audit. Do not use this document as a claim that the application is secure.
+## Supported versions
 
-## Extensions are trusted code
-
-Extensions are downloaded as `.cs3` archives, converted, and loaded into the application's JVM. They are not sandboxed. An extension can act with the same operating-system permissions as the logged-in user through the app process. Use only repositories and extensions you trust; remove any extension you do not recognize.
-
-The desktop extension manager now requires HTTPS for repository and plugin URLs, rejects credential-bearing URLs and unsafe extension identifiers, enforces a 100 MB download limit, validates the archive structure, and stops installation when a supplied SHA-256 checksum is invalid or does not match. These checks reduce transport, path, and malformed-download risks. They do not prove that an extension is safe or authentic when its repository provides no checksum.
-
-## Data and network use
-
-App settings, history, bookmarks, and extension files are stored locally in the user's app-data directory. Searches and playback requests may be sent to the metadata service, the selected extension repository, and the extension's provider sites. Review the privacy terms of the services and providers you choose.
-
-Do not put passwords, signing keys, private tokens, or personal app data in source control. Build signing values must be supplied outside tracked files. If a real secret was ever committed, revoke or rotate it; deleting it in a later commit does not remove it from Git history.
+Only the newest Windows MSI published under [Releases](https://github.com/iZana-xjs/CloudStreamDesktop/releases) receives fixes. Older builds are kept for reference only.
 
 ## Reporting a vulnerability
 
-Until a public repository and a private reporting channel are configured, do not publish exploit details or personal information in an issue. Before public release, enable GitHub private vulnerability reporting and document the reporting route here.
+Please report security issues **privately** through GitHub, not in a public issue:
+
+1. Open the [Security tab](https://github.com/iZana-xjs/CloudStreamDesktop/security) of this repository.
+2. Choose **Report a vulnerability** (private vulnerability reporting is enabled).
+
+Include the affected version, Windows version, steps to reproduce, and any logs with personal data removed. Do not paste API tokens, credentials, private stream URLs, or copyrighted media.
+
+Expect an initial reply within about two weeks. This is a spare-time project, so there is no paid support or guaranteed response time.
+
+## Scope
+
+In scope:
+
+- The desktop application and its MSI packaging in this repository.
+- Anything that lets a malicious extension or stream escape the app's expectations: arbitrary command execution, file writes outside the app data folder, or installer behaviour that deletes user data.
+- Credentials or personal data leaking from the app.
+
+Out of scope:
+
+- Third-party extensions, repositories and streams. They are installed by the user and run third-party code; report problems to their authors. The app ships with no sources and does not endorse any.
+- Content legality. See the README.
+- Findings that require an attacker to already control the user's machine or their extension list.
+
+## Good practice for users
+
+- Install only from this repository's Releases page, and verify the SHA-256 digest next to the download.
+- Install extensions only from repositories you trust; they run inside the app.
+- Treat SmartScreen warnings as expected for unsigned builds, but never bypass them for a file from somewhere other than the official release page.
