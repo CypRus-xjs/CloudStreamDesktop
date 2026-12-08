@@ -2,13 +2,13 @@
 
 ## Supported versions
 
-Only the newest Windows MSI published under [Releases](https://github.com/iZana-xjs/CloudStreamDesktop/releases) receives fixes. Older builds are kept for reference only.
+Only the newest Windows MSI published under [Releases](https://github.com/CypRus-xjs/CloudStreamDesktop/releases) receives fixes. Older builds are kept for reference only.
 
 ## Reporting a vulnerability
 
 Please report security issues **privately** through GitHub, not in a public issue:
 
-1. Open the [Security tab](https://github.com/iZana-xjs/CloudStreamDesktop/security) of this repository.
+1. Open the [Security tab](https://github.com/CypRus-xjs/CloudStreamDesktop/security) of this repository.
 2. Choose **Report a vulnerability** (private vulnerability reporting is enabled).
 
 Include the affected version, Windows version, steps to reproduce, and any logs with personal data removed. Do not paste API tokens, credentials, private stream URLs, or copyrighted media.

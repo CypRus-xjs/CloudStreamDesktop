@@ -15,10 +15,10 @@ This repository currently focuses on Windows. It is not an official release of t
 
 ## Download and install (Windows)
 
-The latest verified build is [CloudStream.msi](https://github.com/iZana-xjs/CloudStreamDesktop/releases/latest/download/CloudStream.msi) (about 85 MB, currently 1.1.6). It is a development build, not a stable release. Every version is also listed under [Releases](https://github.com/iZana-xjs/CloudStreamDesktop/releases).
+The latest verified build is [CloudStream.msi](https://github.com/CypRus-xjs/CloudStreamDesktop/releases/latest/download/CloudStream.msi) (about 85 MB, currently 1.1.6). It is a development build, not a stable release. Every version is also listed under [Releases](https://github.com/CypRus-xjs/CloudStreamDesktop/releases).
 
 1. Download the MSI from the link above.
-2. Optionally verify the download: run `Get-FileHash .\CloudStream.msi -Algorithm SHA256` in PowerShell and compare it with the digest in [CloudStream.msi.sha256](https://github.com/iZana-xjs/CloudStreamDesktop/releases/latest/download/CloudStream.msi.sha256) (the hash is the part before `*`).
+2. Optionally verify the download: run `Get-FileHash .\CloudStream.msi -Algorithm SHA256` in PowerShell and compare it with the digest in [CloudStream.msi.sha256](https://github.com/CypRus-xjs/CloudStreamDesktop/releases/latest/download/CloudStream.msi.sha256) (the hash is the part before `*`).
 3. Run the MSI. It is not code-signed, so SmartScreen may show "Windows protected your PC" — choose **More info**, then **Run anyway**.
 4. The install is per-user and needs no administrator rights. It defaults to `%LOCALAPPDATA%\CloudStream` and lets you choose another folder; it adds Start menu and desktop shortcuts.
 5. Launch **CloudStream** from the Start menu, then follow *First run* below.
@@ -62,6 +62,16 @@ $env:JAVA_HOME = "C:\Path\To\JDK17"
 ```
 
 The MSI is generated under `desktopApp\build\compose\binaries\main\msi\`.
+
+### Dependency updates
+
+Every configuration is locked (`dependencyLocking { lockAllConfigurations() }`), so a version bump alone will not build: the lockfiles must be regenerated in the same commit.
+
+```powershell
+.\gradlew.bat --write-locks :desktopApp:compileKotlinJvm
+```
+
+Regenerate for a module only after its dependencies actually change, and include every affected `gradle.lockfile` (including `buildscript-gradle.lockfile`) in the commit. Dependency-bot PRs that touch `gradle/libs.versions.toml` without the lockfiles fail the build and must be completed locally first.
 
 ## Project history and upstream attribution
 
