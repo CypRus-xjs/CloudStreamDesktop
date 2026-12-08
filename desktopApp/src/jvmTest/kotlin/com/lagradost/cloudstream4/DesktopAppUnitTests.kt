@@ -42,6 +42,7 @@ import com.lagradost.cloudstream4.ui.screens.mediaDetailsDestination
 import com.lagradost.cloudstream4.ui.screens.mergeSearchResults
 import com.lagradost.cloudstream4.ui.screens.normalizeIdentityText
 import com.lagradost.cloudstream4.ui.screens.normalizePageUrl
+import com.lagradost.cloudstream4.ui.screens.findNextEpisode
 import com.lagradost.cloudstream4.ui.screens.pickExactTitleMatches
 import com.lagradost.cloudstream4.ui.screens.resolvePageUrl
 import com.lagradost.cloudstream4.ui.screens.searchResultKey
@@ -92,6 +93,7 @@ import com.lagradost.cloudstream3.Score
 import com.lagradost.cloudstream3.SearchQuality
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.TvType
+import com.lagradost.cloudstream3.newEpisode
 import com.lagradost.cloudstream3.newHomePageResponse
 import com.lagradost.cloudstream4.input.shouldNavigateBackOnMouseButton
 import com.lagradost.cloudstream4.ui.screens.CatalogPageLoader
@@ -108,6 +110,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+import com.lagradost.cloudstream4.core.nextEpisodeOfferAtMs
+import com.lagradost.cloudstream4.core.shouldOfferNextEpisode
 class DesktopAppUnitTests {
 
     @Test
@@ -379,6 +383,39 @@ class DesktopAppUnitTests {
         assertFalse(isInSegment(90_000L, 60_000L, 90_000L))
         assertFalse(isInSegment(59_999L, 60_000L, 90_000L))
         assertFalse(isInSegment(70_000L, -1L, -1L))
+    }
+
+    @Test
+    fun testFindNextEpisode() {
+        val episodeApi = object : MainAPI() {
+            override var name = "T"
+            override var mainUrl = "https://t.test"
+        }
+        fun ep(data: String, title: String, season: Int, number: Int) =
+            episodeApi.newEpisode(data) {
+                this.name = title
+                this.season = season
+                this.episode = number
+            }
+        val episodes = listOf(
+            ep("e1", "S1E1", 1, 1),
+            ep("e2", "S1E2", 1, 2),
+            ep("e3", "S2E1", 2, 1)
+        )
+        val second = findNextEpisode(episodes, 1, 1)
+        assertEquals(1, second?.flatIndex)
+        assertEquals("S1E2", second?.episode?.name)
+        assertTrue(second?.hasFollowing == true)
+        // Provider listing order crosses the season boundary.
+        val acrossSeasons = findNextEpisode(episodes, 2, 1)
+        assertEquals("S2E1", acrossSeasons?.episode?.name)
+        assertEquals(2, acrossSeasons?.flatIndex)
+        assertFalse(acrossSeasons?.hasFollowing == true)
+        // Never invent a next entry: unknown episode, movie (null index), end of list.
+        assertNull(findNextEpisode(episodes, 5, 1))
+        assertNull(findNextEpisode(episodes, 1, 2))
+        assertNull(findNextEpisode(episodes, null, null))
+        assertNull(findNextEpisode(emptyList(), 1, 1))
     }
 
     @Test
@@ -1020,6 +1057,40 @@ class DesktopAppUnitTests {
         val allOverlap = withEnding.copy(recapStartMs = 1_320_000L, recapEndMs = 1_380_000L)
         assertEquals(SkipButtonKind.RECAP, selectSkipButton(allOverlap, 1_350_000L, dur, emptySet()))
         assertEquals(SkipButtonKind.ENDING, selectSkipButton(allOverlap, 1_350_000L, dur, setOf("recap")))
+    }
+
+    @Test
+    fun testNextEpisodeOfferTiming() {
+        val duration = 1_400_000L
+        val credits = SkipSegment(
+            apiName = "P", seriesUrl = "s", episodeIndex = 1, seasonIndex = 1,
+            endingStartMs = 1_300_000L, endingEndMs = 1_390_000L
+        )
+        // Credits metadata wins: offered from the moment the credits scene starts.
+        assertEquals(1_300_000L, nextEpisodeOfferAtMs(credits, duration))
+        assertFalse(shouldOfferNextEpisode(true, 1_299_000L, duration, credits, false))
+        assertTrue(shouldOfferNextEpisode(true, 1_300_000L, duration, credits, false))
+        // Still there through the credits and after the stream reports finishing.
+        assertTrue(shouldOfferNextEpisode(true, 1_380_000L, duration, credits, false))
+        assertTrue(shouldOfferNextEpisode(true, 1_390_000L, duration, credits, false))
+        assertTrue(shouldOfferNextEpisode(true, 0L, duration, credits, true))
+        // Never on the intro, even when only the fallback window would apply.
+        val withIntro = credits.copy(
+            introStartMs = 10_000L, introEndMs = 100_000L,
+            endingStartMs = -1L, endingEndMs = -1L
+        )
+        assertEquals(1_355_000L, nextEpisodeOfferAtMs(withIntro, duration))
+        assertFalse(shouldOfferNextEpisode(true, 50_000L, duration, withIntro, false))
+        assertFalse(shouldOfferNextEpisode(true, 1_350_000L, duration, withIntro, false))
+        assertTrue(shouldOfferNextEpisode(true, 1_355_000L, duration, withIntro, false))
+        // Unusable credits fall back; unknown duration only offers at the end.
+        val brokenCredits = credits.copy(endingStartMs = 1_390_000L, endingEndMs = 1_300_000L)
+        assertEquals(1_355_000L, nextEpisodeOfferAtMs(brokenCredits, duration))
+        assertNull(nextEpisodeOfferAtMs(null, 0L))
+        assertFalse(shouldOfferNextEpisode(true, 500_000L, 0L, null, false))
+        assertTrue(shouldOfferNextEpisode(true, 500_000L, 0L, null, true))
+        // The last episode never offers a handoff.
+        assertFalse(shouldOfferNextEpisode(false, 1_380_000L, duration, credits, true))
     }
 
     @Test
