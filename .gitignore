@@ -234,3 +234,11 @@ fabric.properties
 /desktopApp/build/
 /.kotlin/
 /inspect_video.py
+
+# Installer builds: keep only the current release MSI in git
+artifacts/*.msi
+artifacts/*.sha256
+!artifacts/CloudStream-1.0.1.msi
+!artifacts/CloudStream-1.0.1.msi.sha256
+!artifacts/CloudStream-1.1.5.msi
+!artifacts/CloudStream-1.1.5.msi.sha256

@@ -24,6 +24,9 @@ kotlin {
             implementation(libs.nicehttp)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.jackson.module.kotlin)
+            // Extensions are compiled against the Android app, which bundles Gson;
+            // plugins that reference com.google.gson need it on the desktop runtime.
+            implementation("com.google.code.gson:gson:2.11.0")
             implementation("uk.co.caprica:vlcj:4.8.3")
             implementation("de.femtopedia.dex2jar:dex-tools:2.4.20")
             implementation("org.ow2.asm:asm:9.9")
@@ -35,6 +38,12 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
         }
     }
+}
+
+// Dex2jar translates whole plugin DEX files in memory; the default test heap is
+// too small for the largest community extensions (OutOfMemoryError seen live).
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "2g"
 }
 
 // java.lang.System::load has been called by org.jetbrains.skiko.LibraryLoader in an unnamed module
@@ -51,7 +60,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             packageName = "CloudStream"
-            packageVersion = "1.0.6"
+            packageVersion = "1.1.5"
             modules(
                 "java.instrument",
                 "jdk.unsupported",
@@ -96,7 +105,7 @@ compose.desktop {
 // Remove jpackage/WiX's recursive INSTALLDIR cleanup from the completed MSI.
 // This finalizer edits only the generated installer database; normal MSI-owned
 // files and shortcuts remain uninstallable, while app data is preserved.
-val msiArtifact = layout.buildDirectory.file("compose/binaries/main/msi/CloudStream-1.0.6.msi")
+val msiArtifact = layout.buildDirectory.file("compose/binaries/main/msi/CloudStream-1.1.5.msi")
 
 val patchMsiUninstallSafety = tasks.register<Exec>("patchMsiUninstallSafety") {
     commandLine(

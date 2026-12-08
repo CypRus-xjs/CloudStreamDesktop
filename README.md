@@ -13,9 +13,28 @@ This repository currently focuses on Windows. It is not an official release of t
 - Provider and stream compatibility can vary. Some codecs, HDR formats, and high-bitrate streams also depend on the user's PC, graphics hardware, display, and network.
 - No stable-release or automatic-update promise is made yet.
 
-## Windows installer
+## Download and install (Windows)
 
-The latest locally verified Windows MSI is available at [CloudStream-1.0.1.msi](artifacts/CloudStream-1.0.1.msi). This is a development build, not a stable release. Verify the SHA-256 digest in [CloudStream-1.0.1.msi.sha256](artifacts/CloudStream-1.0.1.msi.sha256) before installing. Installing a newer MSI does not enable automatic updates; users must install a future build manually.
+The latest verified build is [CloudStream-1.1.5.msi](artifacts/CloudStream-1.1.5.msi) (about 85 MB). It is a development build, not a stable release.
+
+1. Download the MSI from the link above.
+2. Optionally verify the download: run `Get-FileHash .\CloudStream-1.1.5.msi -Algorithm SHA256` in PowerShell and compare it with the digest in [CloudStream-1.1.5.msi.sha256](artifacts/CloudStream-1.1.5.msi.sha256) (the hash is the part before `*`).
+3. Run the MSI. It is not code-signed, so SmartScreen may show "Windows protected your PC" — choose **More info**, then **Run anyway**.
+4. The install is per-user and needs no administrator rights. It defaults to `%LOCALAPPDATA%\CloudStream` and lets you choose another folder; it adds Start menu and desktop shortcuts.
+5. Launch **CloudStream** from the Start menu, then follow *First run* below.
+
+Installing a newer MSI does not enable automatic updates; install a future build manually.
+
+### First run
+
+1. Open the **Extensions** tab.
+2. Add a repository: pick one of the presets (Phisher, Official, MegaRepo) or paste a repo URL or shortcode such as `phisher`. Only add sources you are legally allowed to use; the app ships with none.
+3. Install the extensions you want. They download as `.cs3` plugins and show up as providers on the Home screen.
+4. Back on **Home**, select a provider, browse or search, open a title, then pick an episode and a stream to start playback.
+
+Keyboard: `Ctrl+K` opens search, `Esc` leaves fullscreen or goes back, and in the player `Space` plays or pauses while `←`/`→` seek by the step set in Settings.
+
+Upgrading keeps your library: settings, watchlist, history, downloads and extensions live in the `CloudStreamData` folder beside the app (`%LOCALAPPDATA%\CloudStream\CloudStreamData` for the default per-user install, or the per-user fallback when the app folder is read-only). The installer carries no recursive install-folder cleanup, so it never removes that folder. Close the app, copy `CloudStreamData` somewhere safe as a rollback point, then run the newer MSI with the same install folder — it upgrades the existing 1.x install in place (same UpgradeCode) instead of adding a second copy.
 
 ## Home screen
 
