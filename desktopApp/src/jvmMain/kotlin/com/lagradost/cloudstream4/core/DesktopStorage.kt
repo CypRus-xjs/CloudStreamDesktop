@@ -303,6 +303,21 @@ fun shouldOfferNextEpisode(
     return !isInsideIntroOrRecap(range, positionMs, durationMs)
 }
 
+/** Seconds the up-next card counts down before advancing on its own. */
+const val NEXT_EPISODE_AUTO_ADVANCE_SECONDS = 5
+
+/**
+ * Whether the up-next card should count down and advance by itself: autoplay is
+ * on, the card is on screen, the handoff is already resolved (a pending or
+ * failed lookup must never navigate) and the user has not cancelled this offer.
+ */
+fun shouldAutoAdvanceNextEpisode(
+    autoPlayEnabled: Boolean,
+    offerVisible: Boolean,
+    destinationReady: Boolean,
+    cancelled: Boolean
+): Boolean = autoPlayEnabled && offerVisible && destinationReady && !cancelled
+
 /** Lowercase alphanumeric folding for strict title comparison. */
 fun normalizeMediaTitle(title: String): String =
     title.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }

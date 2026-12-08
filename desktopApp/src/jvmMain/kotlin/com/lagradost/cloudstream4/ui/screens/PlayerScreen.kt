@@ -85,8 +85,10 @@ import com.lagradost.cloudstream3.TvSeriesLoadResponse
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream4.core.DesktopStorage
 import com.lagradost.cloudstream4.core.HistoryItem
+import com.lagradost.cloudstream4.core.NEXT_EPISODE_AUTO_ADVANCE_SECONDS
 import com.lagradost.cloudstream4.core.SkipButtonKind
 import com.lagradost.cloudstream4.core.selectSkipButton
+import com.lagradost.cloudstream4.core.shouldAutoAdvanceNextEpisode
 import com.lagradost.cloudstream4.core.shouldOfferNextEpisode
 import com.lagradost.cloudstream4.navigation.NavDestination
 import com.lagradost.cloudstream4.navigation.NavigationManager
@@ -287,6 +289,12 @@ fun PlayerScreen(
     var nextEpisodeDestination by remember(url, episodeIndex, seasonIndex) {
         mutableStateOf<NavDestination.Player?>(null)
     }
+
+    // Autoplay countdown. Cancel is a latch for this offer only: it clears when
+    // the next episode starts (the remember keys change), so a cancelled offer
+    // never sneaks back on the following recomposition.
+    var autoAdvanceCancelled by remember(url, episodeIndex, seasonIndex) { mutableStateOf(false) }
+    var autoAdvanceSeconds by remember(url, episodeIndex, seasonIndex) { mutableIntStateOf(0) }
 
     fun playNextEpisode() {
         nextEpisodeDestination?.let { cached ->
@@ -939,6 +947,31 @@ fun PlayerScreen(
         }
     }
 
+    // Autoplay: with the handoff resolved the card counts down and then moves on
+    // by itself. Cancelling flips the latch, which cancels this effect mid-delay
+    // and leaves the card on screen as a manual choice.
+    val autoAdvanceNext = shouldAutoAdvanceNextEpisode(
+        autoPlayEnabled = DesktopStorage.settings.autoPlayNextEpisode,
+        offerVisible = offerNextEpisode,
+        destinationReady = nextEpisodeDestination != null,
+        cancelled = autoAdvanceCancelled
+    )
+
+    LaunchedEffect(autoAdvanceNext) {
+        if (!autoAdvanceNext) {
+            autoAdvanceSeconds = 0
+            return@LaunchedEffect
+        }
+        for (remaining in NEXT_EPISODE_AUTO_ADVANCE_SECONDS downTo 1) {
+            autoAdvanceSeconds = remaining
+            delay(1_000L)
+        }
+        playNextEpisode()
+        autoAdvanceSeconds = 0
+    }
+
+    val countingDown = autoAdvanceSeconds > 0
+
     if (offerNextEpisode) {
         Box(
             modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp),
@@ -971,6 +1004,15 @@ fun PlayerScreen(
                         fontSize = 13.sp,
                         lineHeight = 17.sp
                     )
+                    if (countingDown) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Starting in ${autoAdvanceSeconds}s",
+                            color = playerAccentColor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -997,6 +1039,18 @@ fun PlayerScreen(
                                     color = Color.Black,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
+                                )
+                            }
+                            if (countingDown) {
+                                Text(
+                                    text = "Cancel",
+                                    color = Color.White.copy(alpha = 0.75f),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .clickable { autoAdvanceCancelled = true }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
                                 )
                             }
                         }

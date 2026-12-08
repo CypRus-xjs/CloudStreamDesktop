@@ -110,7 +110,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+import com.lagradost.cloudstream4.core.NEXT_EPISODE_AUTO_ADVANCE_SECONDS
 import com.lagradost.cloudstream4.core.nextEpisodeOfferAtMs
+import com.lagradost.cloudstream4.core.shouldAutoAdvanceNextEpisode
 import com.lagradost.cloudstream4.core.shouldOfferNextEpisode
 class DesktopAppUnitTests {
 
@@ -1091,6 +1093,18 @@ class DesktopAppUnitTests {
         assertTrue(shouldOfferNextEpisode(true, 500_000L, 0L, null, true))
         // The last episode never offers a handoff.
         assertFalse(shouldOfferNextEpisode(false, 1_380_000L, duration, credits, true))
+    }
+
+    @Test
+    fun testNextEpisodeAutoAdvanceGate() {
+        // Advance only when autoplay is on, the card is up, the handoff is
+        // resolved and the user has not cancelled this offer.
+        assertTrue(shouldAutoAdvanceNextEpisode(true, true, true, false))
+        assertFalse(shouldAutoAdvanceNextEpisode(false, true, true, false))
+        assertFalse(shouldAutoAdvanceNextEpisode(true, false, true, false))
+        assertFalse(shouldAutoAdvanceNextEpisode(true, true, false, false))
+        assertFalse(shouldAutoAdvanceNextEpisode(true, true, true, true))
+        assertTrue(NEXT_EPISODE_AUTO_ADVANCE_SECONDS in 3..10)
     }
 
     @Test

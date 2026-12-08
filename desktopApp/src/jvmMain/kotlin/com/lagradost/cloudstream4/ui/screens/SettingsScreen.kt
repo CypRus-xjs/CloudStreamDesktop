@@ -233,7 +233,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.renderSettingsSection
                 // Auto Play Next
                 SettingsToggleRow(
                     title = "Auto-play Next Episode",
-                    subtitle = "Seamlessly queue and start the subsequent episode when current video reaches 95% completion",
+                    subtitle = "Count down and start the next episode once the up-next card appears at the credits. Cancel it from the card.",
                     checked = currentSettings.autoPlayNextEpisode,
                     onCheckedChange = {
                         val s = currentSettings.copy(autoPlayNextEpisode = it)
