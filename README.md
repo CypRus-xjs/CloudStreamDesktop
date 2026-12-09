@@ -1,17 +1,84 @@
-# CloudStream Desktop
+<p align="center">
+  <img src="screenshots/banner.png" alt="CloudStream Desktop: a Windows desktop app for movies, series and anime" width="100%">
+</p>
+
+<h3 align="center">Movies, series and anime on Windows, with the extensions you choose.</h3>
+
+<p align="center">
+  <a href="https://github.com/CypRus-xjs/CloudStreamDesktop/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/CypRus-xjs/CloudStreamDesktop?color=e53935&label=latest%20build"></a>
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4">
+  <img alt="Built with Kotlin and Compose Multiplatform" src="https://img.shields.io/badge/Kotlin%20%2B%20Compose%20Multiplatform-7F52FF">
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/CypRus-xjs/CloudStreamDesktop?color=3fb950"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/CypRus-xjs/CloudStreamDesktop/releases/latest/download/CloudStream.msi"><img alt="Download the Windows installer" src="https://img.shields.io/badge/Download%20for%20Windows-CloudStream.msi-e53935?style=for-the-badge&logo=windows11&logoColor=white"></a>
+  &nbsp;
+  <a href="https://github.com/CypRus-xjs/CloudStreamDesktop/releases/latest/download/CloudStream.msi.sha256"><img alt="SHA-256 checksum" src="https://img.shields.io/badge/SHA--256-checksum-2b2d42?style=for-the-badge"></a>
+</p>
 
 > **Work in progress.** This Windows desktop application is under active development. Some features, including provider search, Continue Watching artwork, and high-quality HDR playback, still need further verification. Do not treat current builds as a stable release.
 
-CloudStream Desktop is a Kotlin/Compose Multiplatform Windows application built from and alongside the open-source CloudStream project. It aims to provide a desktop interface for browsing media through user-installed extensions and playing supported streams. The app does not include or endorse any particular streaming source; users are responsible for choosing lawful extensions and content.
+CloudStream Desktop is a Kotlin/Compose Multiplatform Windows application built from and alongside the open-source CloudStream project. It provides a desktop interface for browsing media through user-installed extensions and playing supported streams. The app ships with no sources: you add the extensions you are allowed to use. This repository focuses on Windows and is not an official release of the upstream CloudStream Android application.
 
-This repository currently focuses on Windows. It is not an official release of the upstream CloudStream Android application.
+## Features
 
-## Current status
+- **Your own extensions** — add a repository by preset, URL or shortcode, then install `.cs3` plugins. Each one becomes a provider on Home.
+- **Browse and search** — a featured carousel, provider selector, category filters and poster rails, plus search across every installed provider.
+- **A player made for the desktop** — keyboard shortcuts, adjustable seek step, playback speed, resize mode, and audio and subtitle track pickers.
+- **Episode list beside the video** — a sidebar with episode thumbnails, so you can jump to any episode without leaving playback.
+- **Pick your source** — see every stream a provider returns, with its quality, and switch to another source mid-playback.
+- **Keeps your place** — Continue Watching, watchlist, history and downloads stay in one local folder that survives upgrades.
+- **Autoplay with a countdown** — when an episode ends, the next one starts after 5 seconds unless you cancel.
 
-- Windows desktop build and MSI packaging are available.
-- Extension support, search, playback, and watch history are being developed and tested.
-- Provider and stream compatibility can vary. Some codecs, HDR formats, and high-bitrate streams also depend on the user's PC, graphics hardware, display, and network.
-- No stable-release or automatic-update promise is made yet.
+## Screenshots
+
+<p align="center">
+  <img src="screenshots/home.png" alt="CloudStream Desktop Home screen with the featured carousel and Continue Watching row" width="100%">
+</p>
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="screenshots/home-rails.png" alt="Home screen with poster rails and ratings" width="100%">
+    </td>
+    <td width="50%">
+      <img src="screenshots/details.png" alt="Title details with ratings, synopsis, season tabs and episode thumbnails" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td><sub><b>Rails for every tab</b> — posters, ratings and hover actions</sub></td>
+    <td><sub><b>Details</b> — ratings, synopsis, season tabs and episodes</sub></td>
+  </tr>
+  <tr>
+    <td>
+      <img src="screenshots/player.png" alt="Player with the transport bar and keyboard shortcuts" width="100%">
+    </td>
+    <td>
+      <img src="screenshots/player-episodes.png" alt="Player with the episode sidebar open" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td><sub><b>Player</b> — transport bar, seek step and track pickers</sub></td>
+    <td><sub><b>Episode sidebar</b> — thumbnails and the current episode highlighted</sub></td>
+  </tr>
+  <tr>
+    <td>
+      <img src="screenshots/streams.png" alt="Stream picker listing mirrors with quality, size, Play and Download" width="100%">
+    </td>
+    <td>
+      <img src="screenshots/extensions.png" alt="Extensions marketplace with repository tabs and install buttons" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td><sub><b>Stream picker</b> — every mirror with quality, size and Play or Download</sub></td>
+    <td><sub><b>Extensions</b> — repositories, language filters, one-click install</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="screenshots/settings.png" alt="Settings screen with playback, appearance and download options" width="100%">
+</p>
 
 ## Download and install (Windows)
 
@@ -32,24 +99,18 @@ Installing a newer MSI does not enable automatic updates; install a future build
 3. Install the extensions you want. They download as `.cs3` plugins and show up as providers on the Home screen.
 4. Back on **Home**, select a provider, browse or search, open a title, then pick an episode and a stream to start playback.
 
-Keyboard: `Ctrl+K` opens search, `Esc` leaves fullscreen or goes back, and in the player `Space` plays or pauses while `←`/`→` seek by the step set in Settings.
+### Your data and upgrades
 
-Upgrading keeps your library: settings, watchlist, history, downloads and extensions live in the `CloudStreamData` folder beside the app (`%LOCALAPPDATA%\CloudStream\CloudStreamData` for the default per-user install, or the per-user fallback when the app folder is read-only). The installer carries no recursive install-folder cleanup, so it never removes that folder. Close the app, copy `CloudStreamData` somewhere safe as a rollback point, then run the newer MSI with the same install folder — it upgrades the existing 1.x install in place (same UpgradeCode) instead of adding a second copy.
+Settings, watchlist, history, downloads and extensions live in the `CloudStreamData` folder beside the app (`%LOCALAPPDATA%\CloudStream\CloudStreamData` for the default per-user install, or the per-user fallback when the app folder is read-only). The installer carries no recursive install-folder cleanup, so it never removes that folder. Close the app, copy `CloudStreamData` somewhere safe as a rollback point, then run the newer MSI with the same install folder — it upgrades the existing 1.x install in place (same UpgradeCode) instead of adding a second copy.
 
-## Home screen
+### Keyboard
 
-These screenshots show the running Windows desktop app. The Home screen includes the featured carousel, provider selector, category filters, and poster rails.
-
-<table>
-  <tr>
-    <td><img src="screenshots/homepage/home-featured-drive.png" alt="CloudStream Desktop Home with the Drive The Pretenders featured carousel" width="480"></td>
-    <td><img src="screenshots/homepage/home-featured-dhindora.png" alt="CloudStream Desktop Home with the Dhindora featured carousel" width="480"></td>
-  </tr>
-  <tr>
-    <td><img src="screenshots/homepage/home-featured-baththa.png" alt="CloudStream Desktop Home with the Baththa featured carousel" width="480"></td>
-    <td><img src="screenshots/homepage/home-content-rails.png" alt="CloudStream Desktop Home showing the Bollywood and Hollywood content rails" width="480"></td>
-  </tr>
-</table>
+| Key | Action |
+| --- | --- |
+| `Ctrl+K` | Open search |
+| `Esc` | Leave fullscreen, or go back |
+| `Space` | Play or pause in the player |
+| `←` / `→` | Seek by the step set in Settings |
 
 ## Build on Windows
 
@@ -77,9 +138,9 @@ Regenerate for a module only after its dependencies actually change, and include
 
 This desktop work contains code derived from the CloudStream project. The upstream project and its license notices remain in the source tree. See [LICENSE](LICENSE) and the preserved [upstream Android README](docs/upstream-cloudstream/README.android-upstream.md). Please review upstream and third-party notices before redistributing builds.
 
-## Reporting problems
+## Reporting problems and security
 
-When reporting a bug, include the app version, Windows version, steps to reproduce, and relevant logs with private information removed. Do not post passwords, API tokens, private stream links, or personal data.
+When reporting a bug, include the app version, Windows version, steps to reproduce, and relevant logs with private information removed. Do not post passwords, API tokens, private stream links, or personal data. For security issues, follow [SECURITY.md](SECURITY.md) and report privately instead of opening a public issue.
 
 ## License
 
