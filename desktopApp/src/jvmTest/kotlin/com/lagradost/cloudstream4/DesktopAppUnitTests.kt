@@ -78,6 +78,7 @@ import com.lagradost.cloudstream4.playback.computeSeekTargetMs
 import com.lagradost.cloudstream4.playback.describeVideoStarvation
 import com.lagradost.cloudstream4.playback.fourccToString
 import com.lagradost.cloudstream4.playback.nextDecoderRetryPlan
+import com.lagradost.cloudstream4.playback.shouldRetryDecoderAfterStall
 import com.lagradost.cloudstream4.playback.fractionToMs
 import com.lagradost.cloudstream4.playback.msToFraction
 import com.lagradost.cloudstream3.HomePageList
@@ -1614,5 +1615,38 @@ class DesktopAppUnitTests {
             nextDecoderRetryPlan(hardware = true, hardwareBackend = null, isWindows = false)
         )
         assertNull(nextDecoderRetryPlan(hardware = false, hardwareBackend = null, isWindows = true))
+    }
+
+    @Test
+    fun testStallRetryWaitsForBufferingAndSlowStarts() {
+        // Running past 8s with no new frames and no cache refill is starvation.
+        assertTrue(
+            shouldRetryDecoderAfterStall(
+                newPaints = 0, positionMs = 12_000, isPlaying = true, isBuffering = false
+            )
+        )
+        // A cache refill on a big source must never tear the pipeline down.
+        assertFalse(
+            shouldRetryDecoderAfterStall(
+                newPaints = 0, positionMs = 30_000, isPlaying = true, isBuffering = true
+            )
+        )
+        // Early playheads and paused players are not decoder faults.
+        assertFalse(
+            shouldRetryDecoderAfterStall(
+                newPaints = 0, positionMs = 3_000, isPlaying = true, isBuffering = false
+            )
+        )
+        assertFalse(
+            shouldRetryDecoderAfterStall(
+                newPaints = 0, positionMs = 12_000, isPlaying = false, isBuffering = false
+            )
+        )
+        // Frames arriving means the decoder works, whatever the clock says.
+        assertFalse(
+            shouldRetryDecoderAfterStall(
+                newPaints = 40, positionMs = 12_000, isPlaying = true, isBuffering = false
+            )
+        )
     }
 }

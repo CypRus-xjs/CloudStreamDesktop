@@ -103,6 +103,44 @@ fun describeVideoStarvation(codecFourcc: String?, softwareFallbackAttempted: Boo
     }
 }
 
+/**
+ * Whether a running stream is decoder-starved and needs a retry.
+ *
+ * A slow 4K/REMUX source spends its first seconds filling VLC's cache; that
+ * shows up as buffering, not as a broken decoder. Tearing the pipeline down in
+ * that state restarts the download and looks like a freeze or a crash, so
+ * buffering and an early playhead never count as starvation. Pure.
+ */
+fun shouldRetryDecoderAfterStall(
+    newPaints: Long,
+    positionMs: Long,
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    minPaints: Long = 5L,
+    minPositionMs: Long = 8_000L
+): Boolean {
+    if (!isPlaying) return false
+    if (isBuffering) return false
+    if (positionMs < minPositionMs) return false
+    return newPaints < minPaints
+}
+
+/** How long a seek may stay unsettled before the UI stops saying "Seeking…". */
+const val SEEK_GIVE_UP_MS = 10_000L
+
+/** First starvation check after playback starts, and the gap between retries. */
+private const val STARVATION_FIRST_CHECK_SECONDS = 20L
+private const val STARVATION_RECHECK_SECONDS = 10L
+
+/** Give up watching a session after this many re-checks (about 80 seconds). */
+private const val MAX_STARVATION_CHECKS = 6
+
+/** Extra setTime attempts when VLC drops a seek during a buffer flush. */
+private const val MAX_SEEK_ATTEMPTS = 3
+
+/** How long a newly opened source may take to produce its first frame. */
+private const val START_GIVE_UP_SECONDS = 40L
+
 /** Select the next decoder path after a stream advances without rendering frames. */
 data class DecoderRetryPlan(val hardware: Boolean, val hardwareBackend: String?)
 
@@ -129,6 +167,9 @@ object DesktopPlayer {
     }
     private val playRequestGeneration = AtomicLong(0L)
     private val errorScheduledForSession = AtomicLong(-1L)
+
+    /** Wall-clock start of the current buffering episode; 0 when not buffering. */
+    private var bufferingStartedAtMs = 0L
 
     /**
      * Counts surface paints as a best-effort rendered-frame signal: vlcj's
@@ -450,13 +491,20 @@ object DesktopPlayer {
 
             override fun buffering(mediaPlayer: MediaPlayer, newCache: Float) {
                 SwingUtilities.invokeLater {
-                    isBuffering = newCache < 100f
+                    if (newCache >= 100f) {
+                        isBuffering = false
+                        bufferingStartedAtMs = 0L
+                    } else if (!isBuffering) {
+                        isBuffering = true
+                        bufferingStartedAtMs = System.currentTimeMillis()
+                    }
                 }
             }
 
             override fun timeChanged(mediaPlayer: MediaPlayer, newTime: Long) {
                 SwingUtilities.invokeLater {
                     currentTimeMs = newTime
+                    clearStaleBuffering()
                     settleSeekIfLanded(newTime)
                 }
             }
@@ -513,6 +561,28 @@ object DesktopPlayer {
                     if (errorSession != playbackSessionId) return@schedule
                     SwingUtilities.invokeLater {
                         if (errorSession != playbackSessionId) return@invokeLater
+                        // A source that never played at all (expired link, HTML
+                        // page, dead host) must say so instead of showing an
+                        // endless black screen. Confirm after a short grace so a
+                        // slow 4K start is not blamed for a transient warning.
+                        if (currentTimeMs <= 0L) {
+                            playbackErrorScheduler.schedule({
+                                SwingUtilities.invokeLater {
+                                    if (errorSession != playbackSessionId) return@invokeLater
+                                    if (currentTimeMs <= 0L && lastError == null) {
+                                        isPlaying = false
+                                        isBuffering = false
+                                        lastError = "This source did not start playing. It may have " +
+                                            "expired — open Source and pick another one."
+                                    }
+                                }
+                            }, 8, TimeUnit.SECONDS)
+                            return@invokeLater
+                        }
+                        // A cache refill on a big source is not a decoder
+                        // failure: the stall watchdog owns that case and waits
+                        // instead of restarting the download.
+                        if (isBuffering) return@invokeLater
                         val renderedSinceError = framePaintCount() > startPaintCount
                         val playbackAdvanced = currentTimeMs > startPositionMs
                         if (renderedSinceError || (hasVideo && isPlaying && playbackAdvanced)) {
@@ -547,6 +617,22 @@ object DesktopPlayer {
                 }, 3, TimeUnit.SECONDS)
             }
         })
+    }
+
+    /**
+     * VLC 3.x often stops sending buffering events before 100%, and after a
+     * seek it can send none at all, so the spinner used to stay on screen while
+     * video was already playing. A clock that keeps moving is the honest
+     * signal: once the position has advanced past the buffer start, playback is
+     * no longer buffering.
+     */
+    private fun clearStaleBuffering() {
+        if (!isBuffering) return
+        val startedAt = bufferingStartedAtMs
+        if (startedAt > 0L && System.currentTimeMillis() - startedAt >= 1500L) {
+            isBuffering = false
+            bufferingStartedAtMs = 0L
+        }
     }
 
     private fun detectVideoSize(mediaPlayer: MediaPlayer) {
@@ -636,6 +722,7 @@ object DesktopPlayer {
         videoCodecFourcc = null
         lastError = null
         clearSeeking()
+        bufferingStartedAtMs = 0L
         audioTracks.clear()
         subtitleTracks.clear()
         pendingStartMs = startMs
@@ -664,47 +751,13 @@ object DesktopPlayer {
                 return
             }
             player.audio().setVolume(volume)
+            scheduleStartWatchdog(sessionId)
             Thread {
                 repeat(20) {
                     Thread.sleep(500)
                     SwingUtilities.invokeLater { updateTracks() }
                 }
-                // Session-scoped video-starvation fallback, now driven by RENDERED
-                // FRAMES, not by track advertisement: HDR/DV streams advertise a
-                // video track (dimensions/codec known) yet deliver zero frames to
-                // the callback surface, so the old !hasVideo check never fired.
-                // Self-calibrating signal: any shown surface paints at least once
-                // (background/show paint), which proves the paint hook works. If
-                // the hook never fires, fall back to the legacy track check so a
-                // dormant hook can never fake starvation over working video.
-                // Otherwise require a real frame cadence (>= 5 new paints while
-                // the clock advances past 5s); slow starters get a 10s grace.
-                SwingUtilities.invokeLater {
-                    if (sessionId != playbackSessionId) return@invokeLater
-                    val paintsNow = framePaintCount()
-                    val newPaints = paintsNow - paintsAtStart
-                    val starving = if (paintsNow > 0) {
-                        currentTimeMs > 5000L && isPlaying && newPaints < 5
-                    } else {
-                        currentTimeMs > 5000L && isPlaying && !hasVideo
-                    }
-                    if (!starving) return@invokeLater
-                    val retryPlan = nextDecoderRetryPlan(
-                        hardware = usingHardwareDecoding,
-                        hardwareBackend = activeHardwareBackend,
-                        isWindows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
-                    )
-                    if (retryPlan != null) {
-                        val retryMessage = if (retryPlan.hardware) {
-                            "Video frames are not rendering with D3D11VA; retrying with VLC's automatic hardware decoder…"
-                        } else {
-                            describeVideoStarvation(videoCodecFourcc, false)
-                        }
-                        replayWithDecoder(retryPlan.hardware, retryPlan.hardwareBackend, retryMessage)
-                    } else if (lastError == null) {
-                        lastError = describeVideoStarvation(videoCodecFourcc, softwareFallbackAttempted = true)
-                    }
-                }
+                scheduleStarvationCheck(sessionId, paintsAtStart, attempt = 0)
             }.apply { isDaemon = true; name = "CloudStream-track-refresh"; start() }
         } else {
             // Simulated playback state for environments where VLC native libs are unavailable
@@ -744,6 +797,76 @@ object DesktopPlayer {
                 play(url, title, episodeTitle, startMs, forceHardwareRenderer, safeHeaders)
             }
         }, lifecycleExecutor)
+    }
+
+    /**
+     * A source that never starts used to leave a black player with no message:
+     * some expired or HTML links make VLC fail without reporting an error. After
+     * a generous start window (4K sources are slow to buffer), say plainly that
+     * the source did not play so the user can pick another one.
+     */
+    private fun scheduleStartWatchdog(sessionId: Long) {
+        playbackErrorScheduler.schedule({
+            SwingUtilities.invokeLater {
+                if (sessionId != playbackSessionId) return@invokeLater
+                // Only the playback clock proves a source started. Paint counts
+                // also move for ordinary window repaints, so they cannot tell a
+                // frozen player from a working one.
+                val started = currentTimeMs > 0L
+                if (started || lastError != null) return@invokeLater
+                isPlaying = false
+                isBuffering = false
+                lastError = "This source did not start playing. It may have expired — " +
+                    "open Source and pick another one."
+            }
+        }, START_GIVE_UP_SECONDS, TimeUnit.SECONDS)
+    }
+
+    /**
+     * Session-scoped decoder-starvation watchdog, driven by RENDERED frames.
+     *
+     * HDR/DV and very high-bitrate streams advertise a video track yet can take
+     * a long time to deliver frames while the cache fills. Restarting the
+     * pipeline during that window throws the buffered download away and looks
+     * like a freeze or a crash, so each check waits while the stream is still
+     * buffering or the playhead is early, and re-checks later instead.
+     */
+    private fun scheduleStarvationCheck(sessionId: Long, paintsAtStart: Long, attempt: Int) {
+        if (attempt > MAX_STARVATION_CHECKS) return
+        val delaySeconds = if (attempt == 0) STARVATION_FIRST_CHECK_SECONDS else STARVATION_RECHECK_SECONDS
+        playbackErrorScheduler.schedule({
+            SwingUtilities.invokeLater {
+                if (sessionId != playbackSessionId) return@invokeLater
+                val newPaints = framePaintCount() - paintsAtStart
+                val starving = shouldRetryDecoderAfterStall(
+                    newPaints = newPaints,
+                    positionMs = currentTimeMs,
+                    isPlaying = isPlaying,
+                    isBuffering = isBuffering
+                )
+                if (!starving) {
+                    // Still loading (or playing fine): look again later while the
+                    // stream is running, then stop watching this session.
+                    if (isPlaying) scheduleStarvationCheck(sessionId, paintsAtStart, attempt + 1)
+                    return@invokeLater
+                }
+                val retryPlan = nextDecoderRetryPlan(
+                    hardware = usingHardwareDecoding,
+                    hardwareBackend = activeHardwareBackend,
+                    isWindows = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
+                )
+                if (retryPlan != null) {
+                    val retryMessage = if (retryPlan.hardware) {
+                        "Video frames are not rendering with D3D11VA; retrying with VLC's automatic hardware decoder…"
+                    } else {
+                        describeVideoStarvation(videoCodecFourcc, false)
+                    }
+                    replayWithDecoder(retryPlan.hardware, retryPlan.hardwareBackend, retryMessage)
+                } else if (lastError == null) {
+                    lastError = describeVideoStarvation(videoCodecFourcc, softwareFallbackAttempted = true)
+                }
+            }
+        }, delaySeconds, TimeUnit.SECONDS)
     }
 
     /** Session-scoped decoder replay: rebuilds only this playback's pipeline. */
@@ -811,6 +934,8 @@ object DesktopPlayer {
     private var seekDeadlineMs = 0L
     @Volatile private var pendingSeekMs = -1L
     private var pendingSeekFuture: ScheduledFuture<*>? = null
+    private var seekRetryFuture: ScheduledFuture<*>? = null
+    private var seekDeadlineFuture: ScheduledFuture<*>? = null
     private val seekScheduler = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "CloudStream-seek").apply { isDaemon = true }
     }
@@ -818,12 +943,35 @@ object DesktopPlayer {
     private fun requestSeek(targetMs: Long) {
         pendingSeekMs = targetMs
         seekTargetMs = targetMs
-        seekDeadlineMs = System.currentTimeMillis() + 8000L
+        seekDeadlineMs = System.currentTimeMillis() + SEEK_GIVE_UP_MS
         SwingUtilities.invokeLater { isSeeking = true }
         pendingSeekFuture?.cancel(false)
+        seekRetryFuture?.cancel(false)
+        seekDeadlineFuture?.cancel(false)
         pendingSeekFuture = seekScheduler.schedule({
             activePlayer()?.controls()?.setTime(pendingSeekMs)
         }, 220, TimeUnit.MILLISECONDS)
+        // VLC drops a setTime issued while it is still flushing the previous
+        // buffers, which left the picture frozen while the UI waited, so ask
+        // again a few times until the clock actually reaches the target.
+        fun reissueIfMissed(attempt: Int) {
+            val target = pendingSeekMs
+            if (!isSeeking || target < 0L) return
+            if (kotlin.math.abs(currentTimeMs - target) <= 4000L) return
+            activePlayer()?.controls()?.setTime(target)
+            if (attempt < MAX_SEEK_ATTEMPTS) {
+                seekRetryFuture = seekScheduler.schedule({ reissueIfMissed(attempt + 1) }, 1600, TimeUnit.MILLISECONDS)
+            }
+        }
+        seekRetryFuture = seekScheduler.schedule({ reissueIfMissed(1) }, 1600, TimeUnit.MILLISECONDS)
+        // A demuxer that sends no timeChanged events at all used to leave the
+        // "Seeking…" overlay up forever, because settling only ran from that
+        // event. Clear the indicator on a hard deadline as a last resort.
+        seekDeadlineFuture = seekScheduler.schedule({
+            SwingUtilities.invokeLater {
+                if (isSeeking && System.currentTimeMillis() >= seekDeadlineMs) isSeeking = false
+            }
+        }, SEEK_GIVE_UP_MS, TimeUnit.MILLISECONDS)
     }
 
     private fun settleSeekIfLanded(newTime: Long) {
@@ -840,6 +988,8 @@ object DesktopPlayer {
 
     private fun clearSeeking() {
         pendingSeekFuture?.cancel(false)
+        seekRetryFuture?.cancel(false)
+        seekDeadlineFuture?.cancel(false)
         pendingSeekMs = -1L
         seekTargetMs = -1L
         isSeeking = false

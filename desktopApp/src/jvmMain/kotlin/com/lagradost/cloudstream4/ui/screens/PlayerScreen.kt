@@ -621,13 +621,16 @@ fun PlayerScreen(
         val playerError = DesktopPlayer.lastError
         val audioOnly = !DesktopPlayer.hasVideo && DesktopPlayer.currentTimeMs > 3000L && DesktopPlayer.isPlaying
         if (playerError != null) {
+            // Sits below the header row so the title and episode name stay
+            // readable while a playback problem is explained.
             Box(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp).align(Alignment.TopCenter)
+                modifier = Modifier.fillMaxSize().padding(top = 78.dp, start = 24.dp, end = 24.dp),
+                contentAlignment = Alignment.TopCenter
             ) {
                 Surface(
                     color = Color(0xCC1A1A22),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.align(Alignment.TopCenter)
+                    modifier = Modifier.widthIn(max = 620.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -909,9 +912,23 @@ fun PlayerScreen(
                         SkipButtonKind.ENDING -> "Skip Ending ▶"
                     }
                 ) {
+                    val positionAtClick = DesktopPlayer.currentTimeMs
                     DesktopPlayer.seekToTime(targetMs)
                     if (!DesktopPlayer.isPlaying) DesktopPlayer.togglePlay()
                     skipUsedKinds = skipUsedKinds + activeButton.key
+                    // A seek can be dropped while VLC is still refilling its
+                    // cache. Mark the kind used only when the jump lands; if
+                    // the playhead never moved, put the button back so the
+                    // press is not silently lost.
+                    playerListScope.launch {
+                        delay(4_000)
+                        val stillThere = selectSkipButton(
+                            skipRange, DesktopPlayer.currentTimeMs,
+                            DesktopPlayer.totalDurationMs, emptySet()
+                        ) == activeButton
+                        val moved = kotlin.math.abs(DesktopPlayer.currentTimeMs - positionAtClick) > 2_000L
+                        if (stillThere && !moved) skipUsedKinds = skipUsedKinds - activeButton.key
+                    }
                 }
             }
         }
