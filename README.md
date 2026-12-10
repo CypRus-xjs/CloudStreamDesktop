@@ -82,7 +82,7 @@ CloudStream Desktop is a Kotlin/Compose Multiplatform Windows application built 
 
 ## Download and install (Windows)
 
-The latest verified build is [CloudStream.msi](https://github.com/CypRus-xjs/CloudStreamDesktop/releases/latest/download/CloudStream.msi) (about 85 MB, currently 1.1.6). It is a development build, not a stable release. Every version is also listed under [Releases](https://github.com/CypRus-xjs/CloudStreamDesktop/releases).
+The latest verified build is [CloudStream.msi](https://github.com/CypRus-xjs/CloudStreamDesktop/releases/latest/download/CloudStream.msi) (about 85 MB, currently 1.1.7). It is a development build, not a stable release. Every version is also listed under [Releases](https://github.com/CypRus-xjs/CloudStreamDesktop/releases).
 
 1. Download the MSI from the link above.
 2. Optionally verify the download: run `Get-FileHash .\CloudStream.msi -Algorithm SHA256` in PowerShell and compare it with the digest in [CloudStream.msi.sha256](https://github.com/CypRus-xjs/CloudStreamDesktop/releases/latest/download/CloudStream.msi.sha256) (the hash is the part before `*`).
