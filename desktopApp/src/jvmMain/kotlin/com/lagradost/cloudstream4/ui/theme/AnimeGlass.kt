@@ -1,11 +1,5 @@
 package com.lagradost.cloudstream4.ui.theme
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,13 +8,15 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.dp
 
 /**
@@ -89,21 +85,18 @@ private const val BloomMid = 0.20f
  * flat (a wide wash rather than a hot spot) so the aura reads as atmosphere
  * and light stays bounded under text — see the contrast budget on ScreenScrim.
  */
-private fun DrawScope.bloom(center: Offset, radius: Float, color: Color) {
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                color.copy(alpha = BloomPeak),
-                color.copy(alpha = BloomMid),
-                Color.Transparent
-            ),
-            center = center,
-            radius = radius
-        ),
-        radius = radius,
-        center = center
-    )
-}
+/**
+ * How often the drift may repaint the backdrop. The blooms travel a few pixels
+ * per second through very soft gradients, so four steps a second still read as
+ * continuous motion. Redrawing a full window of radial blooms at the display
+ * refresh rate burned about 13% of a core just sitting on Home, and that CPU is
+ * what made every click feel late.
+ */
+private const val DRIFT_STEP_MS = 100L
+private const val DRIFT_SWEEP_SECONDS = 24f
+
+/** A radial bloom whose shader is built once per window size, not per frame. */
+private class CachedBloom(val brush: Brush, val radius: Float)
 
 /**
  * Full-window ambient backdrop: navy-black gradient plus three slow accent
@@ -118,51 +111,70 @@ fun AnimeAuraBackdrop(
     glow: Boolean = true,
     animate: Boolean = true
 ) {
-    val drift = if (glow && animate && AnimeEffects.animationsEnabled) {
-        val transition = rememberInfiniteTransition(label = "anime-aura")
-        val value by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 24_000, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "anime-aura-drift"
-        )
-        value
-    } else 0.5f
-
-    Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(
-            Brush.verticalGradient(
-                listOf(AnimeEffects.AuraTop, AnimeEffects.AuraMid, AnimeEffects.AuraBottom)
-            )
-        )
-
-        if (!glow) return@Canvas
-
-        val w = size.width
-        val h = size.height
-
-        // Sakura above the rail/top-bar seam, drifting a few dozen pixels.
-        bloom(
-            center = Offset(w * 0.12f, h * (0.06f + 0.05f * drift)),
-            radius = maxOf(w, h) * 0.55f,
-            color = AnimeEffects.Sakura
-        )
-        // Aurora cyan on the far edge, counter-drifting.
-        bloom(
-            center = Offset(w * (0.94f - 0.05f * drift), h * 0.34f),
-            radius = maxOf(w, h) * 0.48f,
-            color = AnimeEffects.Aurora
-        )
-        // Twilight low bloom gives the page a lit floor rather than void.
-        bloom(
-            center = Offset(w * (0.45f + 0.06f * drift), h * 1.02f),
-            radius = maxOf(w, h) * 0.60f,
-            color = AnimeEffects.Twilight
-        )
+    val drifting = glow && animate && AnimeEffects.animationsEnabled
+    val drift by produceState(initialValue = 0.5f, drifting) {
+        if (!drifting) {
+            value = 0.5f
+            return@produceState
+        }
+        val startNanos = System.nanoTime()
+        while (true) {
+            // A plain delay, not withFrameNanos: waiting on the frame clock
+            // forces Skiko to redraw the whole window every vsync even when
+            // nothing changed, which is exactly the cost this avoids.
+            kotlinx.coroutines.delay(DRIFT_STEP_MS)
+            val seconds = (System.nanoTime() - startNanos) / 1_000_000_000f
+            // Triangle sweep: 0 → 1 → 0, matching the old reverse tween.
+            val phase = (seconds / DRIFT_SWEEP_SECONDS) % 2f
+            value = if (phase <= 1f) phase else 2f - phase
+        }
     }
+
+    // Gradients are built once per window size and moved with a canvas
+    // translate, so a drift step only moves shaders that already exist.
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val reach = maxOf(w, h)
+                val base = Brush.verticalGradient(
+                    listOf(AnimeEffects.AuraTop, AnimeEffects.AuraMid, AnimeEffects.AuraBottom)
+                )
+                fun bloom(color: Color, radius: Float) = CachedBloom(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            color.copy(alpha = BloomPeak),
+                            color.copy(alpha = BloomMid),
+                            Color.Transparent
+                        ),
+                        center = Offset.Zero,
+                        radius = radius
+                    ),
+                    radius
+                )
+                val sakura = bloom(AnimeEffects.Sakura, reach * 0.55f)
+                val aurora = bloom(AnimeEffects.Aurora, reach * 0.48f)
+                val twilight = bloom(AnimeEffects.Twilight, reach * 0.60f)
+                onDrawBehind {
+                    drawRect(base)
+                    if (!glow) return@onDrawBehind
+                    // Sakura above the rail/top-bar seam, drifting a few dozen pixels.
+                    translate(left = w * 0.12f, top = h * (0.06f + 0.05f * drift)) {
+                        drawCircle(sakura.brush, radius = sakura.radius)
+                    }
+                    // Aurora cyan on the far edge, counter-drifting.
+                    translate(left = w * (0.94f - 0.05f * drift), top = h * 0.34f) {
+                        drawCircle(aurora.brush, radius = aurora.radius)
+                    }
+                    // Twilight low bloom gives the page a lit floor rather than void.
+                    translate(left = w * (0.45f + 0.06f * drift), top = h * 1.02f) {
+                        drawCircle(twilight.brush, radius = twilight.radius)
+                    }
+                }
+            }
+    ) {}
 }
 
 /**

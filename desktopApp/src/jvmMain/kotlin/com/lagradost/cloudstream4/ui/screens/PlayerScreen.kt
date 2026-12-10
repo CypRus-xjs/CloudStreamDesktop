@@ -492,20 +492,21 @@ fun PlayerScreen(
             shouldSaveHistory(lastHistorySaveMs, now)
         ) {
             lastHistorySaveMs = now
-            DesktopStorage.saveHistory(
-                HistoryItem(
-                    url = url,
-                    apiName = apiName ?: "External",
-                    title = title,
-                    posterUrl = posterUrl,
-                    type = tvTypeName,
-                    episodeTitle = episodeTitle,
-                    episodeIndex = episodeIndex,
-                    seasonIndex = seasonIndex,
-                    positionMs = DesktopPlayer.currentTimeMs,
-                    durationMs = DesktopPlayer.totalDurationMs
-                )
+            val entry = HistoryItem(
+                url = url,
+                apiName = apiName ?: "External",
+                title = title,
+                posterUrl = posterUrl,
+                type = tvTypeName,
+                episodeTitle = episodeTitle,
+                episodeIndex = episodeIndex,
+                seasonIndex = seasonIndex,
+                positionMs = DesktopPlayer.currentTimeMs,
+                durationMs = DesktopPlayer.totalDurationMs
             )
+            // Writing the history file used to run on the UI thread every five
+            // seconds, which showed up as a periodic hitch in the controls.
+            withContext(Dispatchers.IO) { DesktopStorage.saveHistory(entry) }
         }
     }
 

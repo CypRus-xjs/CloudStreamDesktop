@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.lagradost.cloudstream3.APIHolder
 import com.lagradost.cloudstream3.HomePageList
+import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.MainPageRequest
 import com.lagradost.cloudstream3.MovieSearchResponse
 import com.lagradost.cloudstream3.SearchResponse
@@ -100,6 +101,8 @@ import com.lagradost.cloudstream4.ui.theme.ShiopaStyle
 import com.lagradost.cloudstream4.ui.theme.screenScrim
 import com.lagradost.cloudstream4.ui.theme.ShiopaType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -231,81 +234,96 @@ fun HomeScreen(modifier: Modifier = Modifier) {
         }
     }
 
+    /** One streaming provider's catalogs, named so sections never collide. */
+    suspend fun loadProviderSections(provider: MainAPI): List<HomePageList> {
+        val out = mutableListOf<HomePageList>()
+        val requests: List<MainPageRequest> = if (provider.mainPage.isNotEmpty()) {
+            provider.mainPage.take(3).map {
+                MainPageRequest(it.name, it.data, it.horizontalImages)
+            }
+        } else {
+            listOf(MainPageRequest(provider.name, "", false))
+        }
+        for (req in requests) {
+            try {
+                val resp = provider.getMainPage(
+                    1,
+                    MainPageRequest(req.name, req.data, req.horizontalImages)
+                ) ?: continue
+                for (list in resp.items) {
+                    val displayName = "${provider.name}: ${list.name}"
+                    out.add(list.copy(name = displayName))
+                    sectionSources[displayName] = HomeSectionSource(provider.name, req.name, req.data)
+                }
+            } catch (e: Throwable) {
+                e.printStackTrace()
+            }
+        }
+        return out
+    }
+
+    /** Metadata catalog rows; only shown when every provider is listed. */
+    suspend fun loadMetadataSections(): List<HomePageList> {
+        val tmdb = (APIHolder.allProviders.find { it is TmdbProvider } as? TmdbProvider)
+            ?: DesktopTmdbProvider()
+        return try {
+            val resp = tmdb.getMainPage(1, MainPageRequest("TMDB", "", false))
+            resp.items.onEach { sectionSources[it.name] = HomeSectionSource(tmdb.name, "TMDB", "") }
+        } catch (e: Throwable) {
+            e.printStackTrace()
+            emptyList()
+        }
+    }
+
     fun loadHomeContent() {
-        isLoading = true
+        // A reload after the first one keeps the sections already on screen: a
+        // skeleton flash between extension loads made Home feel slow even when
+        // the data was already there.
+        isLoading = homeSections.isEmpty()
         errorMsg = null
         sectionSources.clear()
         scope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    val providersWithHome = APIHolder.allProviders.filter { it.hasMainPage }
-                    val loadedLists = mutableListOf<HomePageList>()
-
-                    // 1. Try any third-party streaming providers first
-                    val thirdPartyProviders = providersWithHome.filter { provider ->
-                        provider !is TmdbProvider &&
-                            (selectedHomeProvider == "All providers" || provider.name == selectedHomeProvider)
+                val startedAt = System.currentTimeMillis()
+                val requestedProvider = selectedHomeProvider
+                val loadedLists = withContext(Dispatchers.IO) {
+                    val thirdPartyProviders = APIHolder.allProviders.filter { provider ->
+                        provider.hasMainPage && provider !is TmdbProvider &&
+                            (requestedProvider == "All providers" || provider.name == requestedProvider)
                     }
-                    for (customProvider in thirdPartyProviders.take(4)) {
-                        try {
-                            if (customProvider.mainPage.isNotEmpty()) {
-                                for (req in customProvider.mainPage.take(3)) {
-                                    try {
-                                        val resp = customProvider.getMainPage(1, MainPageRequest(req.name, req.data, req.horizontalImages))
-                                        if (resp != null && resp.items.isNotEmpty()) {
-                                            for (list in resp.items) {
-                                                val displayName = "${customProvider.name}: ${list.name}"
-                                                loadedLists.add(list.copy(name = displayName))
-                                                sectionSources[displayName] =
-                                                    HomeSectionSource(customProvider.name, req.name, req.data)
-                                            }
-                                        }
-                                    } catch (e: Throwable) {
-                                        e.printStackTrace()
-                                    }
-                                }
-                            } else {
-                                val resp = customProvider.getMainPage(1, MainPageRequest(customProvider.name, "", false))
-                                if (resp != null && resp.items.isNotEmpty()) {
-                                    for (list in resp.items) {
-                                        val displayName = "${customProvider.name}: ${list.name}"
-                                        loadedLists.add(list.copy(name = displayName))
-                                        sectionSources[displayName] =
-                                            HomeSectionSource(customProvider.name, customProvider.name, "")
-                                    }
-                                }
-                            }
-                        } catch (e: Throwable) {
-                            e.printStackTrace()
-                        }
+                    // Providers are independent, so they load together. The old
+                    // loop waited for every catalog request one after another,
+                    // which made Home sit on a loading screen for many seconds.
+                    val providerJobs = thirdPartyProviders.take(4).map { provider ->
+                        async { loadProviderSections(provider) }
                     }
+                    val metadataJob = if (requestedProvider == "All providers") {
+                        async { loadMetadataSections() }
+                    } else null
 
-                    // Keep the metadata catalog rows in All mode. TMDB is not a
-                    // provider, so it is never a selectable provider on its own.
-                    if (selectedHomeProvider == "All providers") {
-                        val tmdb = (APIHolder.allProviders.find { it is TmdbProvider } as? TmdbProvider)
-                            ?: DesktopTmdbProvider()
-                        try {
-                            val resp = tmdb.getMainPage(1, MainPageRequest("TMDB", "", false))
-                            if (resp.items.isNotEmpty()) {
-                                loadedLists.addAll(resp.items)
-                                for (list in resp.items) {
-                                    sectionSources[list.name] =
-                                        HomeSectionSource(tmdb.name, "TMDB", "")
-                                }
-                            }
-                        } catch (e: Throwable) {
-                            e.printStackTrace()
-                        }
-                    }
-
-                    withContext(Dispatchers.Main) {
-                        homeSections.clear()
-                        homeSections.addAll(loadedLists)
-                        heroCarouselIndex = 0
-                        heroItem = loadedLists.firstOrNull()?.list?.firstOrNull()
+                    providerJobs.awaitAll().flatten() + metadataJob?.await().orEmpty()
+                }
+                println("INFO Home: loaded ${loadedLists.size} sections in ${System.currentTimeMillis() - startedAt} ms")
+                withContext(Dispatchers.Main) {
+                    // An extension load that lands late can report fewer sections
+                    // than the ones already on screen (a provider was briefly
+                    // unavailable). Keep the fuller view unless the user picked
+                    // another provider or the load found nothing useful either.
+                    if (loadedLists.isNotEmpty() && loadedLists.size < homeSections.size &&
+                        requestedProvider == selectedHomeProvider
+                    ) {
                         isLoading = false
+                        return@withContext
                     }
+                    homeSections.clear()
+                    homeSections.addAll(loadedLists)
+                    if (loadedLists.isEmpty() && homeSections.isNotEmpty()) {
+                        isLoading = false
+                        return@withContext
+                    }
+                    heroCarouselIndex = 0
+                    heroItem = loadedLists.firstOrNull()?.list?.firstOrNull()
+                    isLoading = false
                 }
             } catch (e: Throwable) {
                 e.printStackTrace()
@@ -317,7 +335,17 @@ fun HomeScreen(modifier: Modifier = Modifier) {
         }
     }
 
-    LaunchedEffect(pluginsVersion, selectedHomeProvider) {
+    // pluginsVersion also bumps for work that does not change the provider list
+    // (update checks, toggles). Key the load on the actual provider names so Home
+    // does not fetch every catalog twice for one startup.
+    val homeProviderKey = remember(pluginsVersion) {
+        APIHolder.allProviders.map { it.name }.sorted().joinToString("|")
+    }
+    LaunchedEffect(homeProviderKey, selectedHomeProvider) {
+        // Extensions register one by one at startup. The short debounce folds
+        // those registrations into a single load of the complete provider set
+        // instead of showing a half-empty Home and then reloading it.
+        delay(300)
         loadHomeContent()
     }
 

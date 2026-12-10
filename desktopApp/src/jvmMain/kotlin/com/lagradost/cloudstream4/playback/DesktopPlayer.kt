@@ -141,6 +141,10 @@ private const val MAX_SEEK_ATTEMPTS = 3
 /** How long a newly opened source may take to produce its first frame. */
 private const val START_GIVE_UP_SECONDS = 40L
 
+/** Track-list polling after a source opens: short, and it stops once known. */
+private const val TRACK_POLL_ATTEMPTS = 12
+private const val TRACK_POLL_INTERVAL_MS = 400L
+
 /** Select the next decoder path after a stream advances without rendering frames. */
 data class DecoderRetryPlan(val hardware: Boolean, val hardwareBackend: String?)
 
@@ -658,8 +662,8 @@ object DesktopPlayer {
 
     private fun updateTracks() {
         val player = activePlayer() ?: return
-        audioTracks.clear()
-        subtitleTracks.clear()
+        val nextAudio = mutableListOf<PlayerTrack>()
+        val nextSubtitles = mutableListOf<PlayerTrack>()
 
         // Channel counts help tell a real stereo track from a 5.1 track or a
         // broken leftover, which matters when a switched-to language loses
@@ -673,18 +677,32 @@ object DesktopPlayer {
             emptyMap()
         }
         player.audio().trackDescriptions()?.forEach {
-            audioTracks.add(PlayerTrack(it.id(), it.description(), channelsById[it.id()]))
+            nextAudio.add(PlayerTrack(it.id(), it.description(), channelsById[it.id()]))
+        }
+        player.subpictures().trackDescriptions()?.forEach {
+            nextSubtitles.add(PlayerTrack(it.id(), it.description()))
+        }
+
+        // Publishing identical lists used to clear and refill the snapshot lists
+        // on every poll, which recomposed every track menu a few times a second
+        // while a source was starting and made the controls feel stuck.
+        val tracksChanged = nextAudio != audioTracks.toList() || nextSubtitles != subtitleTracks.toList()
+        if (nextAudio != audioTracks.toList()) {
+            audioTracks.clear()
+            audioTracks.addAll(nextAudio)
+        }
+        if (nextSubtitles != subtitleTracks.toList()) {
+            subtitleTracks.clear()
+            subtitleTracks.addAll(nextSubtitles)
         }
         selectedAudioTrackId = player.audio().track()
-
-        player.subpictures().trackDescriptions()?.forEach {
-            subtitleTracks.add(PlayerTrack(it.id(), it.description()))
-        }
         selectedSubtitleTrackId = player.subpictures().track()
-        tracksReady = audioTracks.isNotEmpty() || subtitleTracks.isNotEmpty()
+        tracksReady = nextAudio.isNotEmpty() || nextSubtitles.isNotEmpty()
         try {
             detectVideoSize(player)
-            refreshDiagnostics()
+            // The diagnostics line embeds a frame count, so it changes on every
+            // call; only rewrite it when the track set really changed.
+            if (tracksChanged) refreshDiagnostics()
         } catch (_: Throwable) {}
     }
 
@@ -753,8 +771,14 @@ object DesktopPlayer {
             player.audio().setVolume(volume)
             scheduleStartWatchdog(sessionId)
             Thread {
-                repeat(20) {
-                    Thread.sleep(500)
+                // Track lists appear once the demuxer has parsed the stream, so
+                // poll briefly and stop as soon as they are known: the old
+                // ten-second poll kept rewriting player state long after the
+                // menus were complete.
+                var waited = 0
+                while (waited < TRACK_POLL_ATTEMPTS && !tracksReady) {
+                    Thread.sleep(TRACK_POLL_INTERVAL_MS)
+                    waited++
                     SwingUtilities.invokeLater { updateTracks() }
                 }
                 scheduleStarvationCheck(sessionId, paintsAtStart, attempt = 0)
@@ -831,7 +855,12 @@ object DesktopPlayer {
      * like a freeze or a crash, so each check waits while the stream is still
      * buffering or the playhead is early, and re-checks later instead.
      */
-    private fun scheduleStarvationCheck(sessionId: Long, paintsAtStart: Long, attempt: Int) {
+    private fun scheduleStarvationCheck(
+        sessionId: Long,
+        paintsAtStart: Long,
+        attempt: Int,
+        stallSeen: Int = 0
+    ) {
         if (attempt > MAX_STARVATION_CHECKS) return
         val delaySeconds = if (attempt == 0) STARVATION_FIRST_CHECK_SECONDS else STARVATION_RECHECK_SECONDS
         playbackErrorScheduler.schedule({
@@ -848,6 +877,13 @@ object DesktopPlayer {
                     // Still loading (or playing fine): look again later while the
                     // stream is running, then stop watching this session.
                     if (isPlaying) scheduleStarvationCheck(sessionId, paintsAtStart, attempt + 1)
+                    return@invokeLater
+                }
+                // A big REMUX can miss one check while its cache grows. Rebuild
+                // only when a second check agrees, otherwise a slow 4K start
+                // loses its buffer and looks like a freeze.
+                if (stallSeen < 1) {
+                    scheduleStarvationCheck(sessionId, paintsAtStart, attempt + 1, stallSeen + 1)
                     return@invokeLater
                 }
                 val retryPlan = nextDecoderRetryPlan(
