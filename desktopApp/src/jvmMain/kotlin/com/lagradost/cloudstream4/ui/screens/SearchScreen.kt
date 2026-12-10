@@ -55,6 +55,7 @@ import com.lagradost.cloudstream3.MainAPI
 import com.lagradost.cloudstream3.SearchResponse
 import com.lagradost.cloudstream3.metaproviders.TmdbProvider
 import com.lagradost.cloudstream4.core.DesktopTmdbProvider
+import com.lagradost.cloudstream4.core.isMetadataOnlyProvider
 import com.lagradost.cloudstream4.navigation.NavDestination
 import com.lagradost.cloudstream4.navigation.NavigationManager
 import com.lagradost.cloudstream4.ui.components.EmptyView
@@ -416,7 +417,13 @@ fun SearchScreen(
 
     val pluginsVersion by com.lagradost.cloudstream4.extensions.DesktopPluginManager.pluginsState.collectAsState()
     val allProviders = remember(pluginsVersion) { APIHolder.allProviders.toList() }
-    val providerOptions = remember(allProviders) { listOf("All Providers") + allProviders.map { it.name }.distinct() }
+    // TMDB is a metadata catalog, not a provider, so the picker never lists it.
+    val providerOptions = remember(allProviders) {
+        listOf("All Providers") + allProviders
+            .filter { !isMetadataOnlyProvider(it) }
+            .map { it.name }
+            .distinct()
+    }
 
     fun performSearch(searchQuery: String) {
         if (searchQuery.isBlank()) return
@@ -437,12 +444,10 @@ fun SearchScreen(
         session.searchJob = session.scope.launch {
             val targetProviders = if (selectedProviderName == "All Providers") {
                 // Metadata-only providers (TMDB catalog) return entries
-                // with no playable streams; mixing them into aggregate
-                // results produces dead-end cards, so they are searched
-                // only when explicitly selected (same rule as Home).
-                allProviders.filter { it !is TmdbProvider }
+                // with no playable streams, so they are never searched here.
+                allProviders.filter { !isMetadataOnlyProvider(it) }
             } else {
-                allProviders.filter { it.name == selectedProviderName }
+                allProviders.filter { it.name == selectedProviderName && !isMetadataOnlyProvider(it) }
             }
             if (targetProviders.isEmpty()) {
                 if (requestId == searchRequestId) isSearching = false
@@ -500,7 +505,7 @@ fun SearchScreen(
             selectedSuggestionTitle = null
             showSuggestions = false
             isSearchFocused = false
-            selectedProviderName = initialApiName?.takeIf { it.isNotBlank() } ?: "All Providers"
+            selectedProviderName = initialApiName?.takeIf { it in providerOptions } ?: "All Providers"
             if (!initialQuery.isNullOrBlank()) performSearch(initialQuery)
         }
     }

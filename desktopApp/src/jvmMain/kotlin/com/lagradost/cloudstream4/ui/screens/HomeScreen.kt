@@ -211,7 +211,9 @@ fun HomeScreen(modifier: Modifier = Modifier) {
             .distinct()
             .sorted()
     }
-    if (selectedHomeProvider !in homeProviderOptions && selectedHomeProvider != "TMDB") {
+    // TMDB is metadata only, so it is not a provider option any more. A saved
+    // "TMDB" selection from an older build falls back to every provider.
+    if (selectedHomeProvider !in homeProviderOptions) {
         selectedHomeProvider = "All providers"
     }
 
@@ -278,8 +280,9 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                         }
                     }
 
-                    // Keep the metadata catalog in All mode and when it is selected explicitly.
-                    if (selectedHomeProvider == "All providers" || selectedHomeProvider == "TMDB") {
+                    // Keep the metadata catalog rows in All mode. TMDB is not a
+                    // provider, so it is never a selectable provider on its own.
+                    if (selectedHomeProvider == "All providers") {
                         val tmdb = (APIHolder.allProviders.find { it is TmdbProvider } as? TmdbProvider)
                             ?: DesktopTmdbProvider()
                         try {
@@ -512,7 +515,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                             expanded = showProviderMenu,
                             onDismissRequest = { showProviderMenu = false }
                         ) {
-                            (homeProviderOptions + "TMDB").distinct().forEach { providerName ->
+                            homeProviderOptions.forEach { providerName ->
                                 val isSelected = providerName == selectedHomeProvider
                                 DropdownMenuItem(
                                     text = {

@@ -52,6 +52,7 @@ import com.lagradost.cloudstream4.core.AppPaths
 import com.lagradost.cloudstream4.core.AppSettings
 import com.lagradost.cloudstream4.core.DesktopStorage
 import com.lagradost.cloudstream4.core.NotificationService
+import com.lagradost.cloudstream4.core.isMetadataOnlyProvider
 import com.lagradost.cloudstream4.playback.DesktopPlayer
 import com.lagradost.cloudstream4.ui.theme.ShiopaStyle
 import com.lagradost.cloudstream4.ui.theme.screenScrim
@@ -417,7 +418,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.renderSettingsSection
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("Installed Providers", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.White)
-                            Text("${APIHolder.allProviders.size} Active", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = ShiopaStyle.AccentGreen)
+                            Text(
+                                "${APIHolder.allProviders.count { !isMetadataOnlyProvider(it) }} Active",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                color = ShiopaStyle.AccentGreen
+                            )
                         }
                         Text(
                             text = "Extensions are dynamically loaded via the desktop dex2jar bytecode translator with full Android framework emulation.",

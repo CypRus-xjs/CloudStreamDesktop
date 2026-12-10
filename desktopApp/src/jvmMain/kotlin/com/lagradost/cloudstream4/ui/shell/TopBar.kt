@@ -54,6 +54,7 @@ import com.lagradost.cloudstream4.core.AppPaths
 import com.lagradost.cloudstream4.core.BookmarkItem
 import com.lagradost.cloudstream4.core.DesktopStorage
 import com.lagradost.cloudstream4.core.HistoryItem
+import com.lagradost.cloudstream4.core.isMetadataOnlyProvider
 import com.lagradost.cloudstream4.downloads.DesktopDownloadManager
 import com.lagradost.cloudstream4.downloads.DownloadState
 import com.lagradost.cloudstream4.extensions.DesktopPluginManager
@@ -117,7 +118,10 @@ fun DesktopSideRail(
 ) {
     val currentDest = NavigationManager.currentDestination
     val pluginsVersion by DesktopPluginManager.pluginsState.collectAsState()
-    val providerCount = remember(pluginsVersion) { APIHolder.allProviders.size }
+    // Metadata catalogs (TMDB) are not providers, so they are not counted.
+    val providerCount = remember(pluginsVersion) {
+        APIHolder.allProviders.count { !isMetadataOnlyProvider(it) }
+    }
     val activeDownloads = DesktopDownloadManager.tasks.count { it.state == DownloadState.DOWNLOADING }
 
     val browseItems = listOf(
@@ -473,7 +477,10 @@ fun DesktopTopBar(
     var showAccountDialog by remember { mutableStateOf(false) }
 
     val pluginsVersion by DesktopPluginManager.pluginsState.collectAsState()
-    val providerCount = remember(pluginsVersion) { APIHolder.allProviders.size }
+    // Metadata catalogs (TMDB) are not providers, so they are not counted.
+    val providerCount = remember(pluginsVersion) {
+        APIHolder.allProviders.count { !isMetadataOnlyProvider(it) }
+    }
 
     // Translucent glass field so the aura backdrop reads through the chrome.
     Column(
