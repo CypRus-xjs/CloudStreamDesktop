@@ -148,7 +148,9 @@ fun PlayerSeekBar(
             if (filled > 0.5f) {
                 drawRoundRect(
                     brush = Brush.horizontalGradient(
-                        listOf(accent.copy(alpha = 0.72f), accent)
+                        listOf(accent, Color(0xFF6F8BFF), Color(0xFFA06BFF)),
+                        startX = left,
+                        endX = (left + width).coerceAtLeast(left + 1f)
                     ),
                     topLeft = Offset(left, centerY - bar / 2f),
                     size = Size(filled, bar),
@@ -161,8 +163,17 @@ fun PlayerSeekBar(
                 hovered -> thumb * 1.25f
                 else -> thumb
             }
+            // A soft accent halo keeps the playhead easy to grab over bright
+            // video frames without a heavy outline.
+            if (enabled) {
+                drawCircle(
+                    color = accent.copy(alpha = if (dragging) 0.35f else 0.22f),
+                    radius = radius * 1.9f,
+                    center = Offset(left + filled, centerY)
+                )
+            }
             drawCircle(
-                color = Color.White.copy(alpha = if (enabled) 0.92f else 0.35f),
+                color = Color.White.copy(alpha = if (enabled) 0.95f else 0.35f),
                 radius = radius,
                 center = Offset(left + filled, centerY)
             )

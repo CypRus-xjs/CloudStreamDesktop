@@ -193,7 +193,7 @@ fun MediaCard(
                     ShiopaIcon(
                         icon = ShiopaIcon.Play,
                         size = 14.dp,
-                        tint = ShiopaStyle.TextOnAccent,
+                        tint = Color.White,
                         strokeWidth = 0.dp,
                         modifier = Modifier.padding(start = 2.dp)
                     )

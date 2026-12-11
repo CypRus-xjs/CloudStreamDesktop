@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -65,17 +64,10 @@ fun ContentRail(
 ) {
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
-    val railInteraction = remember { MutableInteractionSource() }
-    val railHovered by railInteraction.collectIsHoveredAsState()
     val canScrollBack by remember { derivedStateOf { scrollState.value > 0 } }
     val canScrollForward by remember {
         derivedStateOf { scrollState.value < scrollState.maxValue }
     }
-    val arrowAlpha by animateFloatAsState(
-        targetValue = if (railHovered) 1f else 0.55f,
-        animationSpec = tween(140),
-        label = "rail-arrow-alpha"
-    )
     val pxPerDp = androidx.compose.ui.platform.LocalDensity.current.density
     fun scrollPage(direction: Int) {
         val target = (scrollState.value + (RailPageStep.value * pxPerDp).toInt() * direction)
@@ -115,6 +107,22 @@ fun ContentRail(
                 }
             }
 
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                RailArrow(
+                    icon = ShiopaIcon.ChevronLeft,
+                    label = "Scroll back",
+                    alpha = if (canScrollBack) 1f else 0.4f,
+                    onClick = { scrollPage(-1) }
+                )
+                RailArrow(
+                    icon = ShiopaIcon.ChevronRight,
+                    label = "Scroll forward",
+                    alpha = if (canScrollForward) 1f else 0.4f,
+                    onClick = { scrollPage(1) }
+                )
+            }
+            Spacer(modifier = Modifier.width(ShiopaSpacing.Md))
+
             if (onSeeAllClick != null) {
                 ShiopaTextAction(
                     label = "View all",
@@ -125,14 +133,11 @@ fun ContentRail(
 
         Spacer(modifier = Modifier.height(ShiopaSpacing.Md))
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .hoverable(railInteraction)
-        ) {
+        Box(modifier = Modifier.fillMaxWidth()) {
+            // No fillMaxWidth here: the scroll container must see the full
+            // content width, otherwise the row can never scroll.
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .horizontalScroll(scrollState)
                     .padding(horizontal = horizontalPadding, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(ShiopaSpacing.Lg)
@@ -169,28 +174,6 @@ fun ContentRail(
                 )
             }
 
-            if (railHovered && canScrollBack) {
-                RailArrow(
-                    icon = ShiopaIcon.ChevronLeft,
-                    label = "Scroll back",
-                    alpha = arrowAlpha,
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = 8.dp),
-                    onClick = { scrollPage(-1) }
-                )
-            }
-            if (railHovered && canScrollForward) {
-                RailArrow(
-                    icon = ShiopaIcon.ChevronRight,
-                    label = "Scroll forward",
-                    alpha = arrowAlpha,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 8.dp),
-                    onClick = { scrollPage(1) }
-                )
-            }
         }
     }
 }
@@ -213,7 +196,7 @@ private fun RailArrow(
     Box(
         modifier = modifier
             .alpha(alpha)
-            .size(36.dp)
+            .size(30.dp)
             .clip(CircleShape)
             .background(
                 lerp(Color(0xF20E1016), ShiopaStyle.SurfaceHover, background)

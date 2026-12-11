@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrionStream — design preview</title>
+<style>
+  :root {
+    --bg: #07080d;
+    --bg-soft: #0b0d15;
+    --panel: #10131c;
+    --panel-2: #151926;
+    --line: rgba(255, 255, 255, .07);
+    --line-strong: rgba(255, 255, 255, .16);
+    --text: #f2f4f9;
+    --muted: #98a0b3;
+    --faint: #6b7387;
+    --teal: #2de1d0;
+    --violet: #8b6bff;
+    --gold: #f0b95c;
+    --grad: linear-gradient(120deg, #2de1d0, #6f8bff 48%, #a06bff);
+    --radius: 18px;
+    --shadow: 0 24px 60px rgba(0, 0, 0, .55);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #05060a; color: var(--text); }
+  body {
+    font-family: "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  img { display: block; }
+
+  /* ---------- preview shell ---------- */
+  .switch {
+    position: sticky; top: 0; z-index: 50;
+    display: flex; align-items: center; gap: 18px;
+    padding: 12px 22px;
+    background: rgba(5, 6, 10, .92);
+    border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(14px);
+  }
+  .switch .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: .2px; }
+  .switch .brand i {
+    width: 22px; height: 22px; border-radius: 7px; background: var(--grad);
+    display: inline-block;
+  }
+  .tabs { display: flex; gap: 6px; margin-left: 8px; }
+  .tabs button {
+    border: 1px solid transparent; background: transparent; color: var(--muted);
+    padding: 8px 14px; border-radius: 10px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .tabs button:hover { color: var(--text); background: rgba(255, 255, 255, .05); }
+  .tabs button.on { color: #051014; background: var(--grad); font-weight: 600; }
+  .switch .hint { margin-left: auto; color: var(--faint); font-size: 12px; }
+
+  .app {
+    position: relative;
+    display: flex;
+    min-height: calc(100vh - 55px);
+    background:
+      radial-gradient(900px 520px at 12% -10%, rgba(45, 225, 208, .10), transparent 60%),
+      radial-gradient(1000px 600px at 92% 0%, rgba(139, 107, 255, .12), transparent 62%),
+      linear-gradient(180deg, #080a11, #05060a 60%);
+    overflow: hidden;
+  }
+  .screen { display: none; width: 100%; }
+  .screen.on { display: flex; }
+  .screen.on { animation: fade .35s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  /* ---------- navigation rail ---------- */
+  .rail {
+    width: 208px; flex: 0 0 208px;
+    padding: 22px 14px;
+    border-right: 1px solid var(--line);
+    background: linear-gradient(180deg, rgba(15, 18, 28, .85), rgba(7, 9, 14, .6));
+    display: flex; flex-direction: column; gap: 26px;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+  .logo .mark {
+    width: 30px; height: 30px; border-radius: 9px;
+    background:
+      radial-gradient(circle at 30% 25%, rgba(255,255,255,.22), transparent 55%),
+      linear-gradient(150deg, #23315c, #121a30);
+    border: 1px solid var(--line-strong);
+    display: grid; place-items: center; color: #fff; font-size: 12px;
+  }
+  .logo b { font-size: 13.5px; letter-spacing: 1.6px; font-weight: 700; }
+  .logo span { display: block; font-size: 8.5px; letter-spacing: 2.4px; color: var(--faint); }
+  .rail h6 {
+    margin: 0 0 8px 10px; font-size: 9.5px; letter-spacing: 1.8px;
+    color: var(--faint); font-weight: 700;
+  }
+  .rail a {
+    display: flex; align-items: center; gap: 11px;
+    padding: 9px 11px; margin-bottom: 2px; border-radius: 11px;
+    color: var(--muted); text-decoration: none; font-size: 13px;
+  }
+  .rail a:hover { background: rgba(255, 255, 255, .05); color: var(--text); }
+  .rail a.on {
+    color: var(--text); font-weight: 600;
+    background: linear-gradient(90deg, rgba(45, 225, 208, .16), rgba(139, 107, 255, .10));
+    box-shadow: inset 2px 0 0 var(--teal);
+  }
+  .rail .dot { width: 15px; height: 15px; border: 1.6px solid currentColor; border-radius: 50%; opacity: .9; }
+  .rail .foot { margin-top: auto; font-size: 11px; color: var(--faint); padding: 0 10px; }
+
+  /* ---------- content ---------- */
+  .main { flex: 1; min-width: 0; overflow-y: auto; padding: 20px 34px 60px; }
+  .topbar { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
+  .search {
+    flex: 1; max-width: 560px; display: flex; align-items: center; gap: 10px;
+    background: rgba(255, 255, 255, .04);
+    border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 14px; color: var(--faint); font-size: 13px;
+  }
+  .kbd { margin-left: auto; font-size: 10.5px; border: 1px solid var(--line-strong); border-radius: 6px; padding: 2px 6px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 12px; border-radius: 999px;
+    border: 1px solid var(--line); background: rgba(255, 255, 255, .03);
+    font-size: 12px; color: var(--muted);
+  }
+  .pill .live { width: 6px; height: 6px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 10px var(--teal); }
+
+  .hero {
+    position: relative; height: 430px; border-radius: 24px; overflow: hidden;
+    border: 1px solid var(--line); box-shadow: var(--shadow);
+    background: linear-gradient(120deg, #17203a, #0a0d16);
+  }
+  .hero .art {
+    position: absolute; inset: 0;
+    background-size: cover; background-position: center 22%;
+    transform: scale(1.04); filter: saturate(1.05);
+  }
+  .hero .veil {
+    position: absolute; inset: 0;
+    background:
+      linear-gradient(90deg, rgba(5, 6, 10, .96) 8%, rgba(5, 6, 10, .55) 48%, rgba(5, 6, 10, .08) 78%),
+      linear-gradient(0deg, rgba(5, 6, 10, .96) 2%, rgba(5, 6, 10, .25) 46%, transparent 80%);
+  }
+  .hero .body {
+    position: absolute; left: 44px; bottom: 44px; max-width: 640px;
+  }
+  .rank-badge {
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 6px 12px 6px 8px; border-radius: 999px;
+    background: rgba(45, 225, 208, .12); border: 1px solid rgba(45, 225, 208, .35);
+    font-size: 11px; letter-spacing: 1.4px; font-weight: 700; color: #a9fff5;
+  }
+  .rank-badge b { color: #051014; background: var(--teal); border-radius: 999px; padding: 2px 7px; letter-spacing: .4px; }
+  .hero h1 {
+    margin: 16px 0 10px; font-size: 60px; line-height: .98; letter-spacing: -2px;
+    font-weight: 800;
+  }
+  .meta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 13px; color: var(--muted); }
+  .score { color: var(--gold); font-weight: 700; }
+  .chip {
+    padding: 3px 9px; border-radius: 7px; font-size: 11.5px;
+    border: 1px solid var(--line-strong); color: #cdd3e2;
+    background: rgba(255, 255, 255, .04);
+  }
+  .hero .desc { margin: 14px 0 0; color: #c3c9d8; font-size: 14px; line-height: 1.6; max-width: 560px; }
+  .actions { display: flex; gap: 10px; margin-top: 22px; align-items: center; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 9px;
+    border-radius: 12px; padding: 12px 20px; font-size: 13.5px; font-weight: 600;
+    border: 1px solid transparent; cursor: pointer;
+  }
+  .btn.primary { background: var(--grad); color: #04121a; box-shadow: 0 10px 30px rgba(45, 225, 208, .22); }
+  .btn.ghost { background: rgba(255, 255, 255, .06); border-color: var(--line-strong); color: var(--text); }
+  .btn.icon { padding: 12px; width: 44px; justify-content: center; background: rgba(255,255,255,.06); border-color: var(--line-strong); }
+  .dots { position: absolute; right: 26px; bottom: 26px; display: flex; gap: 6px; align-items: center; padding: 8px 12px; border-radius: 999px; background: rgba(5, 6, 10, .6); border: 1px solid var(--line); }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255, 255, 255, .28); display: block; }
+  .dots i.on { width: 18px; border-radius: 99px; background: var(--teal); }
+
+  .chips { display: flex; gap: 8px; margin: 24px 0 8px; flex-wrap: wrap; }
+  .chips span {
+    padding: 8px 14px; border-radius: 999px; font-size: 12.5px; color: var(--muted);
+    border: 1px solid var(--line); background: rgba(255, 255, 255, .03);
+  }
+  .chips span.on { color: #051014; background: #e9edf5; border-color: transparent; font-weight: 600; }
+
+  .row-head { display: flex; align-items: baseline; gap: 12px; margin: 28px 0 14px; }
+  .row-head h2 { margin: 0; font-size: 19px; letter-spacing: -.2px; }
+  .row-head .sub { font-size: 12px; color: var(--faint); }
+  .row-head .all { margin-left: auto; font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+  .row-head .arrows { margin-left: auto; display: flex; gap: 6px; }
+  .arrow {
+    width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+    border: 1px solid var(--line-strong); color: var(--muted); background: rgba(255,255,255,.04); font-size: 12px;
+  }
+
+  .rail-row { display: flex; gap: 16px; overflow-x: auto; padding: 4px 2px 10px; scrollbar-width: none; }
+  .rail-row::-webkit-scrollbar { display: none; }
+  .card { width: 168px; flex: 0 0 168px; }
+  .poster {
+    position: relative; aspect-ratio: 2/3; border-radius: 14px; overflow: hidden;
+    background: linear-gradient(160deg, #1a2136, #0c101a);
+    border: 1px solid var(--line);
+  }
+  .poster img { width: 100%; height: 100%; object-fit: cover; }
+  .poster .plus {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    background: rgba(0, 0, 0, .35); opacity: 0; transition: .18s;
+  }
+  .card:hover .poster .plus { opacity: 1; }
+  .plus .circle {
+    width: 40px; height: 40px; border-radius: 50%; background: var(--grad);
+    display: grid; place-items: center; color: #04121a; font-size: 14px;
+  }
+  .progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(0,0,0,.55); }
+  .progress i { display: block; height: 100%; background: var(--grad); }
+  .ep { position: absolute; top: 8px; left: 8px; font-size: 10px; padding: 3px 7px; border-radius: 6px; background: rgba(4, 8, 12, .8); border: 1px solid var(--line-strong); }
+  .card h4 { margin: 9px 0 2px; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card p { margin: 0; font-size: 11px; color: var(--faint); }
+  .ranked { position: relative; flex: 0 0 198px; width: 198px; padding-left: 30px; }
+  .ranked .num {
+    position: absolute; left: 0; bottom: 58px; z-index: 3;
+    font-size: 66px; line-height: .8; font-weight: 900; letter-spacing: -4px;
+    color: transparent; -webkit-text-stroke: 1.6px rgba(255, 255, 255, .28);
+    font-family: Impact, "Segoe UI", sans-serif; pointer-events: none;
+  }
+  .ranked:nth-child(1) .num { -webkit-text-stroke-color: var(--teal); }
+
+  /* ---------- details ---------- */
+  .dwrap { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 36px; margin-top: 6px; }
+  .dposter { position: relative; }
+  .dposter .poster { aspect-ratio: 2/3; border-radius: 20px; box-shadow: var(--shadow); }
+  .dbody h1 { margin: 4px 0 6px; font-size: 46px; line-height: 1.02; letter-spacing: -1.6px; font-weight: 800; }
+  .tagline { color: var(--muted); font-size: 14px; font-style: italic; margin-bottom: 16px; }
+  .dmeta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 13px; }
+  .ring {
+    width: 54px; height: 54px; border-radius: 50%;
+    background: conic-gradient(var(--teal) 0 78%, rgba(255,255,255,.08) 78% 100%);
+    display: grid; place-items: center; font-size: 13px; font-weight: 700; color: var(--text);
+  }
+  .ring i { width: 42px; height: 42px; border-radius: 50%; background: #0a0d15; display: grid; place-items: center; font-style: normal; }
+  .tabs2 { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin: 26px 0 22px; }
+  .tabs2 a { padding: 0 0 12px; color: var(--muted); font-size: 13.5px; text-decoration: none; border-bottom: 2px solid transparent; }
+  .tabs2 a.on { color: var(--text); border-color: var(--teal); font-weight: 600; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 34px; align-items: start; }
+  .prose { color: #c3c9d8; font-size: 14px; line-height: 1.75; max-width: 720px; }
+  .facts {
+    border: 1px solid var(--line); border-radius: 18px; background: rgba(255, 255, 255, .025);
+    padding: 18px;
+  }
+  .facts h5 { margin: 0 0 12px; font-size: 11px; letter-spacing: 1.6px; color: var(--faint); }
+  .facts dl { margin: 0; display: grid; grid-template-columns: 1fr; gap: 11px; font-size: 12.5px; }
+  .facts .row { display: flex; justify-content: space-between; gap: 12px; }
+  .facts dt { color: var(--faint); }
+  .facts dd { margin: 0; color: #d5dae7; text-align: right; }
+  .seasons { display: flex; gap: 8px; margin: 26px 0 14px; }
+  .seasons span { padding: 8px 14px; border-radius: 10px; font-size: 12.5px; border: 1px solid var(--line); color: var(--muted); }
+  .seasons span.on { background: rgba(255,255,255,.08); color: var(--text); border-color: var(--line-strong); font-weight: 600; }
+  .eprow {
+    display: grid; grid-template-columns: 150px 1fr auto; gap: 16px; align-items: center;
+    padding: 12px; border-radius: 16px; border: 1px solid transparent;
+  }
+  .eprow:hover { background: rgba(255, 255, 255, .035); border-color: var(--line); }
+  .still { position: relative; aspect-ratio: 16/9; border-radius: 11px; overflow: hidden; background: linear-gradient(160deg, #1a2136, #0c101a); }
+  .still img { width: 100%; height: 100%; object-fit: cover; }
+  .still b { position: absolute; left: 8px; top: 8px; font-size: 10px; background: rgba(4,8,12,.82); padding: 3px 7px; border-radius: 6px; font-weight: 600; }
+  .eprow h4 { margin: 0 0 4px; font-size: 13.5px; }
+  .eprow p { margin: 0; font-size: 12px; color: var(--faint); line-height: 1.55; }
+  .eprow .play { width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,.08); border: 1px solid var(--line-strong); display: grid; place-items: center; color: var(--text); }
+
+  /* ---------- player ---------- */
+  .stage { width: 100%; padding: 0 0 20px; }
+  .video {
+    position: relative; aspect-ratio: 16/9; border-radius: 22px; overflow: hidden;
+    border: 1px solid var(--line); box-shadow: var(--shadow);
+    background: radial-gradient(1200px 600px at 50% 40%, #1b2748, #06080d 70%);
+  }
+  .video .frame {
+    position: absolute; inset: 0; background-size: cover; background-position: center;
+    filter: brightness(.62) saturate(1.05);
+  }
+  .video .shade { position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0,0,0,.85), transparent 42%, rgba(0,0,0,.45)); }
+  .ptop { position: absolute; top: 18px; left: 20px; right: 20px; display: flex; align-items: center; gap: 14px; }
+  .ptop .back { width: 34px; height: 34px; border-radius: 10px; background: rgba(8,10,16,.6); border: 1px solid var(--line); display: grid; place-items: center; }
+  .ptop .title { font-size: 14px; font-weight: 600; }
+  .ptop .title span { display: block; font-size: 11.5px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+  .ptop .right { margin-left: auto; display: flex; gap: 8px; }
+  .qbadge { padding: 5px 9px; border-radius: 7px; font-size: 10.5px; letter-spacing: .6px; background: rgba(4, 8, 12, .65); border: 1px solid rgba(45,225,208,.4); color: #a9fff5; }
+  .center-play {
+    position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
+    width: 74px; height: 74px; border-radius: 50%; display: grid; place-items: center;
+    background: rgba(10, 14, 20, .55); border: 1px solid var(--line-strong);
+    box-shadow: 0 0 0 10px rgba(255, 255, 255, .04); font-size: 22px; color: #fff;
+  }
+  .pbar { position: absolute; left: 22px; right: 22px; bottom: 18px; }
+  .timeline { position: relative; height: 4px; border-radius: 99px; background: rgba(255,255,255,.18); }
+  .timeline .buffer { position: absolute; left: 0; width: 62%; top: 0; bottom: 0; background: rgba(255,255,255,.24); border-radius: 99px; }
+  .timeline .played { position: absolute; left: 0; width: 41%; top: 0; bottom: 0; background: var(--grad); border-radius: 99px; }
+  .timeline .knob { position: absolute; left: 41%; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); box-shadow: 0 0 0 4px rgba(45,225,208,.25); }
+  .controls { display: flex; align-items: center; gap: 16px; margin-top: 14px; font-size: 12.5px; color: #d9deea; }
+  .controls .spacer { flex: 1; }
+  .ctl {
+    display: inline-flex; align-items: center; gap: 7px; color: #cfd5e3;
+    padding: 7px 10px; border-radius: 9px;
+  }
+  .ctl:hover { background: rgba(255,255,255,.07); }
+  .time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+  .time b { color: #fff; font-weight: 600; }
+  .nextup {
+    display: flex; align-items: center; gap: 14px; margin-top: 18px;
+    padding: 12px 14px; border-radius: 16px; border: 1px solid var(--line); background: rgba(255,255,255,.03);
+  }
+  .nextup .thumb { width: 92px; aspect-ratio: 16/9; border-radius: 9px; overflow: hidden; background: #141a28; }
+  .nextup .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .nextup h4 { margin: 0 0 2px; font-size: 13px; }
+  .nextup p { margin: 0; font-size: 11.5px; color: var(--faint); }
+  .nextup .go { margin-left: auto; font-size: 12px; padding: 8px 14px; border-radius: 10px; background: rgba(255,255,255,.07); border: 1px solid var(--line-strong); }
+  .note { margin-top: 12px; font-size: 11.5px; color: var(--faint); }
+
+  @media (max-width: 1100px) {
+    .dwrap { grid-template-columns: 220px minmax(0, 1fr); gap: 24px; }
+    .cols { grid-template-columns: 1fr; }
+    .hero h1 { font-size: 44px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="switch">
+  <div class="brand"><i></i> OrionStream design preview</div>
+  <div class="tabs">
+    <button data-screen="home" class="on">1 · Home</button>
+    <button data-screen="details">2 · Title details</button>
+    <button data-screen="player">3 · Player bar</button>
+  </div>
+  <div class="hint">Press 1, 2 or 3</div>
+</div>
+
+<!-- ============================ HOME ============================ -->
+<section class="app screen on" id="home">
+  <aside class="rail">
+    <div class="logo">
+      <div class="mark">▶</div>
+      <div><b>ORIONSTREAM</b><span>DESKTOP</span></div>
+    </div>
+    <div>
+      <h6>BROWSE</h6>
+      <a class="on" href="#"><span class="dot"></span>Home</a>
+      <a href="#"><span class="dot"></span>Explore</a>
+    </div>
+    <div>
+      <h6>LIBRARY</h6>
+      <a href="#"><span class="dot"></span>Watchlist</a>
+      <a href="#"><span class="dot"></span>Downloads</a>
+      <a href="#"><span class="dot"></span>History</a>
+    </div>
+    <div>
+      <h6>SOURCES</h6>
+      <a href="#"><span class="dot"></span>Extensions</a>
+    </div>
+    <div class="foot">4 providers · on-device library</div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="search">⌕ Search movies, series, anime…<span class="kbd">Ctrl K</span></div>
+      <div class="pill"><span class="live"></span> 4 providers</div>
+      <div class="pill">◐ Dark</div>
+      <div class="pill">◯</div>
+    </div>
+
+    <div class="hero">
+      <div class="art" style="background-image:url('https://image.tmdb.org/t/p/w1280/xOMo8BRK7PfcJv9JCnx7s5hj0PX.jpg')"></div>
+      <div class="veil"></div>
+      <div class="body">
+        <div class="rank-badge"><b>#1</b> TRENDING TODAY</div>
+        <h1>Dune: Part Two</h1>
+        <div class="meta">
+          <span class="score">★ 8.5</span>
+          <span>2024</span>
+          <span>2h 46m</span>
+          <span class="chip">4K HDR</span>
+          <span class="chip">Sci-Fi</span>
+          <span class="chip">Adventure</span>
+        </div>
+        <p class="desc">Paul Atreides unites with Chani and the Fremen while seeking revenge against the conspirators who destroyed his family.</p>
+        <div class="actions">
+          <div class="btn primary">▶ Play</div>
+          <div class="btn ghost">＋ Watchlist</div>
+          <div class="btn ghost">ⓘ Details</div>
+          <div class="btn icon">⋮</div>
+        </div>
+      </div>
+      <div class="dots"><i class="on"></i><i></i><i></i><i></i></div>
+    </div>
+
+    <div class="chips">
+      <span class="on">All</span><span>Movies</span><span>TV Shows</span><span>Anime</span>
+      <span>Top rated</span><span>New releases</span><span>4K</span>
+    </div>
+
+    <div class="row-head">
+      <h2>Trending now</h2><span class="sub">from your providers</span>
+      <div class="arrows"><span class="arrow">‹</span><span class="arrow">›</span></div>
+    </div>
+    <div class="rail-row">
+      <div class="card ranked"><div class="num">1</div><div class="poster"><img src="https://image.tmdb.org/t/p/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg" alt=""><div class="plus"><div class="circle">▶</div></div></div><h4>Dune: Part Two</h4><p>2024 · Sci-Fi</p></div>
+      <div class="card ranked"><div class="num">2</div><div class="poster"><img src="https://image.tmdb.org/t/p/w500/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg" alt=""><div class="plus"><div class="circle">▶</div></div></div><h4>Oppenheimer</h4><p>2023 · Drama</p></div>
+      <div class="card ranked"><div class="num">3</div><div class="poster"><img src="https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg" alt=""><div class="plus"><div class="circle">▶</div></div></div><h4>The Dark Knight</h4><p>2008 · Action</p></div>
+      <div class="card ranked"><div class="num">4</div><div class="poster"><img src="https://image.tmdb.org/t/p/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg" alt=""><div class="plus"><div class="circle">▶</div></div></div><h4>Interstellar</h4><p>2014 · Sci-Fi</p></div>
+      <div class="card ranked"><div class="num">5</div><div class="poster"><img src="https://image.tmdb.org/t/p/w500/74xTEgt7R36Fpooo50r9T25onhq.jpg" alt=""><div class="plus"><div class="circle">▶</div></div></div><h4>The Batman</h4><p>2022 · Crime</p></div>
+      <div class="card ranked"><div class="num">6</div><div class="poster"><img src="https://image.tmdb.org/t/p/w500/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg" alt=""><div class="plus"><div class="circle">▶</div></div></div><h4>Blade Runner 2049</h4><p>2017 · Sci-Fi</p></div>
+    </div>
+
+    <div class="row-head">
+      <h2>Continue watching</h2><span class="sub">pick up where you left off</span>
+      <div class="arrows"><span class="arrow">‹</span><span class="arrow">›</span></div>
+    </div>
+    <div class="rail-row">
+      <div class="card"><div class="poster"><img src="https://image.tmdb.org/t/p/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg" alt=""><span class="ep">S1 · E3</span><div class="progress"><i style="width:42%"></i></div></div><h4>Dune: Part Two</h4><p>38 min left</p></div>
+      <div class="card"><div class="poster"><img src="https://image.tmdb.org/t/p/w500/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg" alt=""><span class="ep">S1 · E1</span><div class="progress"><i style="width:68%"></i></div></div><h4>Oppenheimer</h4><p>24 min left</p></div>
+      <div class="card"><div class="poster"><img src="https://image.tmdb.org/t/p/w500/8Vt6mWEReuy4Of61Lnj5Xj704m8.jpg" alt=""><span class="ep">S2 · E7</span><div class="progress"><i style="width:15%"></i></div></div><h4>Spider-Verse</h4><p>1h 41m left</p></div>
+      <div class="card"><div class="poster"><img src="https://image.tmdb.org/t/p/w500/u68AjlvlutfEIcpmbYpKcdi09ut.jpg" alt=""><span class="ep">S1 · E2</span><div class="progress"><i style="width:88%"></i></div></div><h4>Everything Everywhere</h4><p>6 min left</p></div>
+      <div class="card"><div class="poster"><img src="https://image.tmdb.org/t/p/w500/vZloFAK7NmvMGKE7VkF5UHaz0I.jpg" alt=""><span class="ep">S1 · E4</span><div class="progress"><i style="width:31%"></i></div></div><h4>John Wick 4</h4><p>1h 12m left</p></div>
+    </div>
+
+    <div class="row-head">
+      <h2>New on your providers</h2><span class="sub">via HDhub4u</span>
+      <div class="arrows"><span class="arrow">‹</span><span class="arrow">›</span></div>
+    </div>
+    <div class="rail-row">
+      <div class="card"><div class="poster"><img src="https://image.tmdb.org/t/p/w500/9gk7adHYeDvHkCSEqAvQNLV5Uge.jpg" alt=""><div class="plus"><div class="circle">▶</div></div></div><h4>Inception</h4><p>2010 · Sci-Fi</p></div>
+      <div class="card"><div class="poster"><img src="https://image.tmdb.org/t/p/w500/74xTEgt7R36Fpooo50r9T25onhq.jpg" alt=""><div class="plus"><div class="circle">▶</div></div></div><h4>The Batman</h4><p>2022 · Crime</p></div>
+      <div class="card"><div class="poster"><img src="https://image.tmdb.org/t/p/w500/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg" alt=""><div class="plus"><div class="circle">▶</div></div></div><h4>Blade Runner 2049</h4><p>2017 · Sci-Fi</p></div>
+      <div class="card"><div class="poster"><img src="https://image.tmdb.org/t/p/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg" alt=""><div class="plus"><div class="circle">▶</div></div></div><h4>Interstellar</h4><p>2014 · Sci-Fi</p></div>
+      <div class="card"><div class="poster"><img src="https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg" alt=""><div class="plus"><div class="circle">▶</div></div></div><h4>The Dark Knight</h4><p>2008 · Action</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================== DETAILS =========================== -->
+<section class="app screen" id="details">
+  <aside class="rail">
+    <div class="logo"><div class="mark">▶</div><div><b>ORIONSTREAM</b><span>DESKTOP</span></div></div>
+    <div><h6>BROWSE</h6><a class="on" href="#"><span class="dot"></span>Home</a><a href="#"><span class="dot"></span>Explore</a></div>
+    <div><h6>LIBRARY</h6><a href="#"><span class="dot"></span>Watchlist</a><a href="#"><span class="dot"></span>Downloads</a><a href="#"><span class="dot"></span>History</a></div>
+    <div><h6>SOURCES</h6><a href="#"><span class="dot"></span>Extensions</a></div>
+    <div class="foot">4 providers · on-device library</div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="search">⌕ Search movies, series, anime…<span class="kbd">Ctrl K</span></div>
+      <div class="pill"><span class="live"></span> 4 providers</div>
+      <div class="pill">◐ Dark</div>
+    </div>
+
+    <div class="hero" style="height:340px">
+      <div class="art" style="background-image:url('https://image.tmdb.org/t/p/w1280/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg');background-position:center 30%"></div>
+      <div class="veil"></div>
+      <div class="body" style="bottom:28px">
+        <div class="rank-badge"><b>4K</b> DOLBY VISION · HDR10</div>
+        <div class="meta" style="margin-top:12px">
+          <span class="score">★ 8.5</span><span>2024</span><span>2h 46m</span>
+          <span class="chip">Sci-Fi</span><span class="chip">Adventure</span><span class="chip">PG-13</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="dwrap">
+      <div class="dposter">
+        <div class="poster"><img src="https://image.tmdb.org/t/p/w500/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg" alt="Dune: Part Two poster"></div>
+        <div style="display:flex;gap:8px;margin-top:12px">
+          <div class="btn primary" style="flex:1;justify-content:center">▶ Play</div>
+          <div class="btn icon">＋</div>
+          <div class="btn icon">⤓</div>
+        </div>
+        <div class="note">Source: HDhub4u · 2160p BluRay · 24.6 GB</div>
+      </div>
+
+      <div class="dbody">
+        <h1>Dune: Part Two</h1>
+        <div class="tagline">Long live the fighters.</div>
+        <div class="dmeta">
+          <div class="ring"><i>85</i></div>
+          <span class="score">★ 8.5</span>
+          <span>2024</span>
+          <span>2h 46m</span>
+          <span class="chip">4K</span>
+          <span class="chip">Sci-Fi</span>
+          <span class="chip">Adventure</span>
+          <span class="chip">PG-13</span>
+        </div>
+
+        <div class="tabs2">
+          <a class="on" href="#">Overview</a><a href="#">Episodes</a><a href="#">Cast</a><a href="#">More like this</a>
+        </div>
+
+        <div class="cols">
+          <div>
+            <p class="prose">Paul Atreides unites with Chani and the Fremen while on a warpath of revenge against the conspirators who destroyed his family. Facing a choice between the love of his life and the fate of the known universe, he must prevent a terrible future only he can foresee.</p>
+
+            <div class="seasons"><span class="on">Season 1</span><span>Season 2</span></div>
+
+            <div class="eprow">
+              <div class="still"><img src="https://image.tmdb.org/t/p/w300/xOMo8BRK7PfcJv9JCnx7s5hj0PX.jpg" alt=""><b>E1</b></div>
+              <div><h4>1. Arrival</h4><p>Paul and his family land on Arrakis, and the desert decides who stays.</p></div>
+              <div class="play">▶</div>
+            </div>
+            <div class="eprow">
+              <div class="still"><img src="https://image.tmdb.org/t/p/w300/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg" alt=""><b>E2</b></div>
+              <div><h4>2. The Sietch</h4><p>Stilgar offers shelter, and Paul learns what the Fremen want from him.</p></div>
+              <div class="play">▶</div>
+            </div>
+            <div class="eprow">
+              <div class="still"><img src="https://image.tmdb.org/t/p/w300/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg" alt=""><b>E3</b></div>
+              <div><h4>3. Sand Rider</h4><p>A first ride on a worm tests his place among the tribe.</p></div>
+              <div class="play">▶</div>
+            </div>
+          </div>
+
+          <div class="facts">
+            <h5>DETAILS</h5>
+            <dl>
+              <div class="row"><dt>Provider</dt><dd>HDhub4u</dd></div>
+              <div class="row"><dt>Type</dt><dd>Movie</dd></div>
+              <div class="row"><dt>Release</dt><dd>1 March 2024</dd></div>
+              <div class="row"><dt>Language</dt><dd>English, Hindi</dd></div>
+              <div class="row"><dt>Quality</dt><dd>2160p · 4K</dd></div>
+              <div class="row"><dt>Size</dt><dd>24.6 GB</dd></div>
+              <div class="row"><dt>Seasons</dt><dd>2</dd></div>
+              <div class="row"><dt>Episodes</dt><dd>12</dd></div>
+            </dl>
+            <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
+              <span class="chip">Dolby Vision</span><span class="chip">Atmos</span><span class="chip">HDR10</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================== PLAYER ============================ -->
+<section class="app screen" id="player">
+  <aside class="rail">
+    <div class="logo"><div class="mark">▶</div><div><b>ORIONSTREAM</b><span>DESKTOP</span></div></div>
+    <div><h6>BROWSE</h6><a class="on" href="#"><span class="dot"></span>Home</a><a href="#"><span class="dot"></span>Explore</a></div>
+    <div><h6>LIBRARY</h6><a href="#"><span class="dot"></span>Watchlist</a><a href="#"><span class="dot"></span>Downloads</a><a href="#"><span class="dot"></span>History</a></div>
+    <div><h6>SOURCES</h6><a href="#"><span class="dot"></span>Extensions</a></div>
+    <div class="foot">4 providers · on-device library</div>
+  </aside>
+
+  <div class="main" style="padding-top:22px">
+    <div class="stage">
+      <div class="video">
+        <div class="frame" style="background-image:url('https://image.tmdb.org/t/p/w1280/xOMo8BRK7PfcJv9JCnx7s5hj0PX.jpg')"></div>
+        <div class="shade"></div>
+
+        <div class="ptop">
+          <div class="back">‹</div>
+          <div class="title">Dune: Part Two <span>Season 1 · Episode 3 · Sand Rider</span></div>
+          <div class="right">
+            <span class="qbadge">4K · HDR</span>
+            <span class="qbadge" style="border-color:rgba(139,107,255,.45);color:#d9ccff">ATMOS</span>
+            <span class="qbadge" style="border-color:rgba(255,255,255,.18);color:#cdd3e2">CC</span>
+          </div>
+        </div>
+
+        <div class="center-play">❚❚</div>
+
+        <div class="pbar">
+          <div class="timeline">
+            <div class="buffer"></div>
+            <div class="played"></div>
+            <div class="knob"></div>
+          </div>
+          <div class="controls">
+            <span class="ctl">❚❚</span>
+            <span class="ctl">⏮ 10</span>
+            <span class="ctl">10 ⏭</span>
+            <span class="ctl">🔊</span>
+            <span class="time"><b>1:12:40</b> / 2:46:00</span>
+            <span class="spacer"></span>
+            <span class="ctl">1.0×</span>
+            <span class="ctl">⚙ Quality · 4K</span>
+            <span class="ctl">💬 Subtitles</span>
+            <span class="ctl">🎧 Audio</span>
+            <span class="ctl">▤ Episodes</span>
+            <span class="ctl">⛶ Fullscreen</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="nextup">
+        <div class="thumb"><img src="https://image.tmdb.org/t/p/w300/1pdfLvkbY9ohJlCjQH2CZjjYVvJ.jpg" alt=""></div>
+        <div><h4>Up next · E4 — The Prophecy</h4><p>Starts in 8 seconds · 2 mirrors available</p></div>
+        <div class="go">▶ Play now</div>
+      </div>
+      <div class="note">The bar fades out after 3 seconds of no mouse movement. Move the mouse to bring it back.</div>
+    </div>
+  </div>
+</section>
+
+<script>
+  const buttons = [...document.querySelectorAll('.tabs button')];
+  const screens = [...document.querySelectorAll('.screen')];
+  function show(name) {
+    screens.forEach(s => s.classList.toggle('on', s.id === name));
+    buttons.forEach(b => b.classList.toggle('on', b.dataset.screen === name));
+  }
+  buttons.forEach(b => b.addEventListener('click', () => show(b.dataset.screen)));
+  addEventListener('keydown', e => {
+    if (e.key === '1') show('home');
+    if (e.key === '2') show('details');
+    if (e.key === '3') show('player');
+  });
+</script>
+</body>
+</html>

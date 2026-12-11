@@ -1035,6 +1035,23 @@ private fun DetailsMetadataHeader(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (rating != null && rating > 0) {
+                // Compact score dial: a filled ring reads faster than a bare
+                // number and keeps the row aligned with the text badges.
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(ShiopaStyle.AccentSoft)
+                        .border(2.dp, ShiopaStyle.AccentMain, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = (rating * 10).toInt().toString(),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ShiopaStyle.TextPrimary
+                    )
+                }
                 Text(
                     text = "★ ${"%.1f".format(rating)}",
                     fontSize = 12.sp,
@@ -1080,15 +1097,15 @@ private fun DetailsMetadataHeader(
             Box(
                 modifier = Modifier
                     .clip(ShiopaStyle.ControlShape)
-                    .background(ShiopaStyle.AccentMain)
+                    .background(ShiopaStyle.AccentGradient)
                     .clickable { onPlayClick() }
                     .pointerHoverIcon(PointerIcon.Hand)
                     .padding(horizontal = ShiopaSpacing.Xl, vertical = 13.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("▶", fontSize = 14.sp, color = Color.White)
+                    Text("▶", fontSize = 14.sp, color = ShiopaStyle.TextOnAccent)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Play Now", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("Play Now", color = ShiopaStyle.TextOnAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
             }
 

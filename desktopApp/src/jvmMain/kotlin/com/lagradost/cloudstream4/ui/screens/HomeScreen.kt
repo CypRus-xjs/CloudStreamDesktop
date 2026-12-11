@@ -888,19 +888,32 @@ private fun FeaturedHero(
                         .widthIn(max = 680.dp)
                         .fillMaxWidth(0.68f)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier
+                            .clip(ShiopaStyle.PillShape)
+                            .background(ShiopaStyle.AccentSoft)
+                            .border(1.dp, ShiopaStyle.AccentMain.copy(alpha = 0.35f), ShiopaStyle.PillShape)
+                            .padding(start = 8.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Box(
                             modifier = Modifier
-                                .width(18.dp)
-                                .height(2.dp)
-                                .clip(CircleShape)
-                                .background(ShiopaStyle.TextPrimary.copy(alpha = 0.45f))
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
+                                .clip(ShiopaStyle.PillShape)
+                                .background(ShiopaStyle.AccentMain)
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "★",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = ShiopaStyle.TextOnAccent
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(9.dp))
                         Text(
-                            text = "FEATURED",
+                            text = "FEATURED TODAY",
                             style = ShiopaType.Overline,
-                            color = ShiopaStyle.TextSecondary
+                            color = ShiopaStyle.TextPrimary
                         )
                     }
 

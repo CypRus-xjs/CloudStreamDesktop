@@ -30,15 +30,15 @@ object ShiopaStyle {
     // Surfaces — one canvas, one rail, three raised levels
     // ------------------------------------------------------------------
     /** The page canvas every screen sits on. */
-    val CanvasBlack = Color(0xFF0A0B0F)
+    val CanvasBlack = Color(0xFF07080D)
     /** Persistent navigation background; a touch deeper than the canvas. */
-    val Sidebar = Color(0xFF0C0E13)
+    val Sidebar = Color(0xFF0B0D15)
     /** Raised panel, top bar field, chips. */
-    val SurfaceCard = Color(0xFF14171D)
+    val SurfaceCard = Color(0xFF10131C)
     /** One step above SurfaceCard for hovered rows and grouped controls. */
-    val SurfaceRaised = Color(0xFF1A1D25)
+    val SurfaceRaised = Color(0xFF151926)
     /** Highest common surface: pressed/hovered controls. */
-    val SurfaceHover = Color(0xFF20242D)
+    val SurfaceHover = Color(0xFF1C2231)
 
     // Legacy names kept for existing screens.
     val CanvasNavy = Color(0xFF0C0E13)
@@ -58,17 +58,22 @@ object ShiopaStyle {
     // One main accent + reserved semantic colors
     // ------------------------------------------------------------------
     /** Single primary accent for actions, selection, and focus. */
-    val AccentMain = Color(0xFFE50914)       // Cinema Red (CloudStream brand)
-    val AccentMainBright = Color(0xFFF41D28) // Hover/pressed primary
+    val AccentMain = Color(0xFF2DE1D0)       // Orion teal
+    val AccentMainBright = Color(0xFF62E9DC) // Hover/pressed primary
     /** Low-opacity accent wash for selected rows and chips. */
-    val AccentSoft = Color(0x24E50914)
+    val AccentSoft = Color(0x242DE1D0)
+    /** Signature gradient: teal to blue to violet, used on primary actions. */
+    val AccentGradient = Brush.linearGradient(
+        listOf(Color(0xFF2DE1D0), Color(0xFF6F8BFF), Color(0xFFA06BFF))
+    )
+    val AccentViolet = Color(0xFF8B6BFF)
 
     // Reserved for meaningful states only.
-    val AccentRed = AccentMain
+    val AccentRed = Color(0xFFE0503F)
     val AccentPurple = Color(0xFF8C7CF0)    // Provider identity
     val AccentCyan = Color(0xFF63B3D7)      // Informational links
     val AccentGreen = Color(0xFF4CC38A)     // Online / playback status
-    val AccentGold = Color(0xFFE8B45A)      // Star rating
+    val AccentGold = Color(0xFFF0B95C)      // Star rating
 
     // Restrained borders (no decorative glow).
     val GlassBorder = Color(0x1AFFFFFF)
@@ -80,10 +85,11 @@ object ShiopaStyle {
     // ------------------------------------------------------------------
     // Typography colors
     // ------------------------------------------------------------------
-    val TextPrimary = Color(0xFFF4F5F7)
-    val TextSecondary = Color(0xFFA6ACB9)
-    val TextMuted = Color(0xFF7E8593)
-    val TextOnAccent = Color(0xFFFFFFFF)
+    val TextPrimary = Color(0xFFF2F4F9)
+    val TextSecondary = Color(0xFF98A0B3)
+    val TextMuted = Color(0xFF6B7387)
+    /** Text and icons drawn on the bright accent gradient. */
+    val TextOnAccent = Color(0xFF04121A)
 
     // ------------------------------------------------------------------
     // Corner radii — one scale, pill reserved for genuine pills

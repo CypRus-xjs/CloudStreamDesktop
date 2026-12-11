@@ -107,7 +107,13 @@ fun ShiopaButton(
         modifier = modifier
             .height(if (compact) 34.dp else 40.dp)
             .clip(shape)
-            .background(background)
+            .then(
+                if (tone == ShiopaButtonTone.Primary && enabled) {
+                    Modifier.background(ShiopaStyle.AccentGradient)
+                } else {
+                    Modifier.background(background)
+                }
+            )
             .border(1.dp, borderColor, shape)
             .clickable(
                 interactionSource = source,
