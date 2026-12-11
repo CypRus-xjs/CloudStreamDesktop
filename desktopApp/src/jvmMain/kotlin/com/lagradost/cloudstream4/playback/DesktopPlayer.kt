@@ -145,6 +145,55 @@ private const val START_GIVE_UP_SECONDS = 40L
 private const val TRACK_POLL_ATTEMPTS = 12
 private const val TRACK_POLL_INTERVAL_MS = 400L
 
+/**
+ * Percent-encode the characters VLC's URL parser rejects but providers leave raw
+ * in file names — brackets, spaces, braces, pipes. Existing escapes and the
+ * path separators stay as they are, so a signed URL keeps working.
+ *
+ * Symptom this fixes: a mirror whose file name contains `[Hindi.DDP5.1]` opened
+ * and ended at once with zero tracks, while the same URL answered 206 with
+ * `video/x-matroska` to a plain HTTP client.
+ */
+fun encodeMediaUrlForVlc(url: String): String {
+    val lower = url.lowercase()
+    if (!lower.startsWith("http://") && !lower.startsWith("https://")) return url
+    val schemeEnd = url.indexOf("://") + 3
+    val pathStart = url.indexOf('/', schemeEnd).let { if (it < 0) url.length else it }
+    val queryStart = url.indexOf('?', pathStart).let { if (it < 0) url.length else it }
+    return url.substring(0, pathStart) + encodeUrlPath(url.substring(pathStart, queryStart)) +
+        url.substring(queryStart)
+}
+
+private const val URL_HEX = "0123456789ABCDEF"
+
+private fun isHexDigit(c: Char): Boolean =
+    c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
+
+private fun encodeUrlPath(path: String): String {
+    val out = StringBuilder(path.length + 16)
+    var i = 0
+    while (i < path.length) {
+        val c = path[i]
+        if (c == '%' && i + 2 < path.length && isHexDigit(path[i + 1]) && isHexDigit(path[i + 2])) {
+            out.append(path, i, i + 3)
+            i += 3
+            continue
+        }
+        // RFC 3986 unreserved and sub-delims are safe in a path; everything
+        // else (notably [ ] and space) is escaped as UTF-8.
+        if (c.isLetterOrDigit() || c in "-._~!$&'()*+,;=:@/") {
+            out.append(c)
+        } else {
+            for (b in c.toString().toByteArray(Charsets.UTF_8)) {
+                val v = b.toInt() and 0xFF
+                out.append('%').append(URL_HEX[v shr 4]).append(URL_HEX[v and 0x0F])
+            }
+        }
+        i++
+    }
+    return out.toString()
+}
+
 /** Select the next decoder path after a stream advances without rendering frames. */
 data class DecoderRetryPlan(val hardware: Boolean, val hardwareBackend: String?)
 
@@ -274,6 +323,12 @@ object DesktopPlayer {
     var isPlaying by mutableStateOf(false)
     /** True from VLC's `finished` event until the next play() call, so the player can offer the next episode. */
     var playbackEnded by mutableStateOf(false)
+    /**
+     * Set when a source never produced a first frame (dead mirror, 403, HTML
+     * page). The player uses it to move on to the next mirror by itself.
+     */
+    var startFailed by mutableStateOf(false)
+        private set
     var isBuffering by mutableStateOf(false)
     var position by mutableFloatStateOf(0f)
     var currentTimeMs by mutableLongStateOf(0L)
@@ -528,6 +583,18 @@ object DesktopPlayer {
 
             override fun finished(mediaPlayer: MediaPlayer) {
                 SwingUtilities.invokeLater {
+                    // A source that ends at 00:00 with no video never played:
+                    // that is a dead mirror, not the end of an episode. Saying
+                    // so at once lets the player move to the next source
+                    // instead of waiting out the 40 s start watchdog.
+                    if (currentTimeMs <= 0L && !hasVideo) {
+                        isPlaying = false
+                        isBuffering = false
+                        startFailed = true
+                        lastError = "This source did not start playing. It may have expired — " +
+                            "open Source and pick another one."
+                        return@invokeLater
+                    }
                     isPlaying = false
                     playbackEnded = true
                     position = 1.0f
@@ -576,6 +643,7 @@ object DesktopPlayer {
                                     if (currentTimeMs <= 0L && lastError == null) {
                                         isPlaying = false
                                         isBuffering = false
+                                        startFailed = true
                                         lastError = "This source did not start playing. It may have " +
                                             "expired — open Source and pick another one."
                                     }
@@ -725,8 +793,11 @@ object DesktopPlayer {
         headers: Map<String, String> = emptyMap(),
         forceHardwareBackend: String? = null
     ) {
-        val vlcUrl = normalizeMediaUrl(url)
-        currentMediaUrl = vlcUrl
+        // Keep the raw URL as the identity of this source (the source list and
+        // the retry path compare against it); only VLC gets the encoded form.
+        val rawUrl = normalizeMediaUrl(url)
+        val vlcUrl = encodeMediaUrlForVlc(rawUrl)
+        currentMediaUrl = rawUrl
         currentTitle = title
         currentEpisodeTitle = episodeTitle
         currentStreamHeaders = headers.toMap()
@@ -734,6 +805,7 @@ object DesktopPlayer {
         position = 0f
         isPlaying = false
         playbackEnded = false
+        startFailed = false
         isBuffering = true
         tracksReady = false
         hasVideo = false
@@ -761,7 +833,11 @@ object DesktopPlayer {
 
         val player = activePlayer()
         if (player != null) {
+            // Host and path only: enough to tell which mirror failed, without
+            // writing signed query tokens into the log.
+            println("INFO Player: opening ${vlcUrl.substringBefore('?')}")
             val accepted = player.media().play(vlcUrl, *buildMediaOptions(currentStreamHeaders))
+            println("INFO Player: open accepted=$accepted")
             if (!accepted) {
                 lastError = "VLC could not open this source. It may have expired or require unavailable access headers. Try another source."
                 isPlaying = false
@@ -769,6 +845,17 @@ object DesktopPlayer {
                 return
             }
             player.audio().setVolume(volume)
+            // One diagnostic line per source: tells a slow start apart from a
+            // link VLC cannot open at all (state, length, track count).
+            playbackErrorScheduler.schedule({
+                if (sessionId != playbackSessionId) return@schedule
+                val info = runCatching { activePlayer()?.media()?.info() }.getOrNull()
+                println(
+                    "INFO Player: after 5s state=${info?.state()} " +
+                        "tracks=${info?.tracks()?.size} clock=${currentTimeMs} " +
+                        "duration=${totalDurationMs} video=$hasVideo"
+                )
+            }, 5, TimeUnit.SECONDS)
             scheduleStartWatchdog(sessionId)
             Thread {
                 // Track lists appear once the demuxer has parsed the stream, so
@@ -840,8 +927,10 @@ object DesktopPlayer {
                 if (started || lastError != null) return@invokeLater
                 isPlaying = false
                 isBuffering = false
+                startFailed = true
                 lastError = "This source did not start playing. It may have expired — " +
                     "open Source and pick another one."
+                println("INFO Player: start watchdog fired, no clock movement")
             }
         }, START_GIVE_UP_SECONDS, TimeUnit.SECONDS)
     }

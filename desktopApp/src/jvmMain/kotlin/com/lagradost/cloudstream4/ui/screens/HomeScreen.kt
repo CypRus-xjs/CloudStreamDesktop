@@ -305,24 +305,18 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                 }
                 println("INFO Home: loaded ${loadedLists.size} sections in ${System.currentTimeMillis() - startedAt} ms")
                 withContext(Dispatchers.Main) {
-                    // An extension load that lands late can report fewer sections
-                    // than the ones already on screen (a provider was briefly
-                    // unavailable). Keep the fuller view unless the user picked
-                    // another provider or the load found nothing useful either.
-                    if (loadedLists.isNotEmpty() && loadedLists.size < homeSections.size &&
+                    // A late extension load can report fewer sections than are
+                    // already on screen (a provider was briefly unavailable).
+                    // Keep the fuller view unless the user picked a provider.
+                    val keepExisting = homeSections.isNotEmpty() &&
+                        loadedLists.size < homeSections.size &&
                         requestedProvider == selectedHomeProvider
-                    ) {
-                        isLoading = false
-                        return@withContext
+                    if (!keepExisting) {
+                        homeSections.clear()
+                        homeSections.addAll(loadedLists)
+                        heroCarouselIndex = 0
+                        heroItem = loadedLists.firstOrNull()?.list?.firstOrNull()
                     }
-                    homeSections.clear()
-                    homeSections.addAll(loadedLists)
-                    if (loadedLists.isEmpty() && homeSections.isNotEmpty()) {
-                        isLoading = false
-                        return@withContext
-                    }
-                    heroCarouselIndex = 0
-                    heroItem = loadedLists.firstOrNull()?.list?.firstOrNull()
                     isLoading = false
                 }
             } catch (e: Throwable) {

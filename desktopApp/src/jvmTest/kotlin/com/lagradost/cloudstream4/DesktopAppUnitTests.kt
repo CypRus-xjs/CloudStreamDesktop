@@ -76,6 +76,7 @@ import com.lagradost.cloudstream4.playback.PlayerArtworkAccent
 import com.lagradost.cloudstream4.playback.PlayerTrack
 import com.lagradost.cloudstream4.playback.computeSeekTargetMs
 import com.lagradost.cloudstream4.playback.describeVideoStarvation
+import com.lagradost.cloudstream4.playback.encodeMediaUrlForVlc
 import com.lagradost.cloudstream4.playback.fourccToString
 import com.lagradost.cloudstream4.playback.nextDecoderRetryPlan
 import com.lagradost.cloudstream4.playback.shouldRetryDecoderAfterStall
@@ -1573,6 +1574,26 @@ class DesktopAppUnitTests {
         assertEquals("hvc1", fourccToString(0x31637668))
         assertEquals("", fourccToString(0))
         assertEquals("", fourccToString(-1))
+    }
+
+    @Test
+    fun testEncodeMediaUrlForVlc() {
+        // Brackets and spaces in a provider file name break VLC's URL parser.
+        assertEquals(
+            "https://host.example/abc/Dune.%5BHindi%5D.H.264%20x.mkv",
+            encodeMediaUrlForVlc("https://host.example/abc/Dune.[Hindi].H.264 x.mkv")
+        )
+        // Existing escapes, signed query strings and plain URLs stay untouched.
+        assertEquals(
+            "https://host.example/a%20b/file.mkv?token=1&x=2",
+            encodeMediaUrlForVlc("https://host.example/a%20b/file.mkv?token=1&x=2")
+        )
+        assertEquals(
+            "https://host.example/plain/file.mkv",
+            encodeMediaUrlForVlc("https://host.example/plain/file.mkv")
+        )
+        // Local files are not URLs VLC has to parse over HTTP.
+        assertEquals("D:\\temp\\a [b].mkv", encodeMediaUrlForVlc("D:\\temp\\a [b].mkv"))
     }
 
     @Test

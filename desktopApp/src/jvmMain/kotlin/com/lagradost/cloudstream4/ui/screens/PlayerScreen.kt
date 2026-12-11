@@ -84,6 +84,7 @@ import com.lagradost.cloudstream3.LoadResponse.Companion.getTMDbId
 import com.lagradost.cloudstream3.TvSeriesLoadResponse
 import com.lagradost.cloudstream3.utils.ExtractorLink
 import com.lagradost.cloudstream4.core.DesktopStorage
+import com.lagradost.cloudstream4.core.NotificationService
 import com.lagradost.cloudstream4.core.HistoryItem
 import com.lagradost.cloudstream4.core.NEXT_EPISODE_AUTO_ADVANCE_SECONDS
 import com.lagradost.cloudstream4.core.SkipButtonKind
@@ -404,6 +405,21 @@ fun PlayerScreen(
             startMs = startPositionMs,
             headers = mediaHeaders
         )
+    }
+
+    // A dead mirror (403, expired token, an HTML page instead of a file) must
+    // not end the session. Step through the other sources once each and say so,
+    // instead of leaving the user on a black screen with an error.
+    var triedSourceUrls by remember(url) { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(DesktopPlayer.startFailed, sources) {
+        if (!DesktopPlayer.startFailed) return@LaunchedEffect
+        val current = DesktopPlayer.currentMediaUrl
+        val ordered = sortPlaybackSources(sources, { it.name }, { it.quality })
+        val next = ordered.firstOrNull { it.url != current && it.url !in triedSourceUrls }
+            ?: return@LaunchedEffect
+        triedSourceUrls = triedSourceUrls + next.url + listOfNotNull(current)
+        NotificationService.info("This mirror did not start. Trying the next one…")
+        DesktopPlayer.playAsync(next.url, title, episodeTitle, 0L, headers = next.headers)
     }
 
     // Automatic skip markers: manual/persisted result first, then provider
