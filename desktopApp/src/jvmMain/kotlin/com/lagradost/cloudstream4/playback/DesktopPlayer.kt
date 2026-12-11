@@ -164,6 +164,29 @@ fun encodeMediaUrlForVlc(url: String): String {
         url.substring(queryStart)
 }
 
+/**
+ * Log-safe name for a media URL: host and file name only. Provider links carry
+ * a signed token in the path, and that token must not reach the log.
+ */
+fun mediaUrlLogLabel(url: String): String {
+    val withoutQuery = url.substringBefore('?')
+    val scheme = withoutQuery.indexOf("://")
+    val hostStart = if (scheme >= 0) scheme + 3 else 0
+    val pathStart = withoutQuery.indexOf('/', hostStart)
+    val host = if (pathStart < 0) withoutQuery.substring(hostStart)
+    else withoutQuery.substring(hostStart, pathStart)
+    val lastSegment = if (pathStart < 0) "" else withoutQuery.substringAfterLast('/')
+    // Some hosts (Google Drive among them) put an opaque token in the last
+    // segment instead of a file name. Only a short segment with a file
+    // extension counts as a name; anything else stays out of the log.
+    val name = if (lastSegment.length <= 200 && lastSegment.contains('.')) lastSegment else ""
+    return when {
+        host.isEmpty() -> name
+        name.isEmpty() -> host
+        else -> "$host/$name"
+    }
+}
+
 private const val URL_HEX = "0123456789ABCDEF"
 
 private fun isHexDigit(c: Char): Boolean =
@@ -833,9 +856,9 @@ object DesktopPlayer {
 
         val player = activePlayer()
         if (player != null) {
-            // Host and path only: enough to tell which mirror failed, without
-            // writing signed query tokens into the log.
-            println("INFO Player: opening ${vlcUrl.substringBefore('?')}")
+            // Host and file name only: enough to tell which mirror failed,
+            // without writing the signed token from the path into the log.
+            println("INFO Player: opening ${mediaUrlLogLabel(vlcUrl)}")
             val accepted = player.media().play(vlcUrl, *buildMediaOptions(currentStreamHeaders))
             println("INFO Player: open accepted=$accepted")
             if (!accepted) {

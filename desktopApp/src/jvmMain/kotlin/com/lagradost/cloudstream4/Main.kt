@@ -38,7 +38,7 @@ import com.lagradost.cloudstream4.core.DesktopStorage
 import com.lagradost.cloudstream4.extensions.DesktopPluginManager
 import com.lagradost.cloudstream4.generated.resources.Res
 import com.lagradost.cloudstream4.generated.resources.app_name
-import com.lagradost.cloudstream4.generated.resources.default_icon
+import com.lagradost.cloudstream4.generated.resources.orion_icon
 import com.lagradost.cloudstream4.input.installMouseBackButtonHandler
 import com.lagradost.cloudstream4.navigation.NavDestination
 import com.lagradost.cloudstream4.navigation.NavigationManager
@@ -228,8 +228,8 @@ fun main() {
             }
         },
         state = windowState,
-        title = "CloudStream Desktop",
-        icon = painterResource(Res.drawable.default_icon),
+        title = "OrionStream",
+        icon = painterResource(Res.drawable.orion_icon),
         onKeyEvent = { keyEvent ->
             if (keyEvent.type == KeyEventType.KeyDown) {
                 when {
@@ -387,7 +387,7 @@ fun main() {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     CircularProgressIndicator(modifier = Modifier.padding(2.dp), strokeWidth = 2.dp)
-                                    Text("Closing CloudStream…")
+                                    Text("Closing OrionStream…")
                                 }
                             }
                         }

@@ -298,7 +298,7 @@ private fun RailBrand(expanded: Boolean) {
             Column {
                 Row {
                     Text(
-                        text = "CLOUD",
+                        text = "ORION",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.5.sp,
                         letterSpacing = 1.sp,

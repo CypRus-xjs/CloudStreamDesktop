@@ -17,5 +17,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CloudStream"
+rootProject.name = "OrionStream"
 include(":app", ":shared", ":library", ":docs", ":desktopApp")

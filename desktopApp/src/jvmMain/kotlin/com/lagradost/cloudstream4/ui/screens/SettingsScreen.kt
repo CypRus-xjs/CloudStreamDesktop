@@ -57,6 +57,7 @@ import com.lagradost.cloudstream4.playback.DesktopPlayer
 import com.lagradost.cloudstream4.ui.theme.ShiopaStyle
 import com.lagradost.cloudstream4.ui.theme.screenScrim
 import com.lagradost.cloudstream4.generated.resources.Res
+import com.lagradost.cloudstream4.generated.resources.orion_icon
 import com.lagradost.cloudstream4.generated.resources.tmdb_logo
 import org.jetbrains.compose.resources.painterResource
 import java.awt.Desktop
@@ -612,19 +613,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.renderSettingsSection
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
+                            Image(
+                                painter = painterResource(Res.drawable.orion_icon),
+                                contentDescription = "OrionStream icon",
                                 modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFE50914)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text("▶", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
-                            }
+                                    .size(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                            )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
-                                Text("CloudStream Desktop", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Color.White)
-                                Text("Version 1.0.3 • Development Build", fontSize = 12.sp, color = ShiopaStyle.TextMuted)
+                                Text("OrionStream", fontWeight = FontWeight.Black, fontSize = 18.sp, color = Color.White)
+                                Text("Version 1.2.0 • Development Build", fontSize = 12.sp, color = ShiopaStyle.TextMuted)
                             }
                         }
 

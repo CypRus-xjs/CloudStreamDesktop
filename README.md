@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="screenshots/banner.png" alt="CloudStream Desktop: a Windows desktop app for movies, series and anime" width="100%">
+  <img src="screenshots/banner.png" alt="OrionStream: a Windows desktop app for movies, series and anime" width="100%">
 </p>
 
 <h3 align="center">Movies, series and anime on Windows, with the extensions you choose.</h3>
@@ -12,14 +12,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/CypRus-xjs/CloudStreamDesktop/releases/latest/download/CloudStream.msi"><img alt="Download the Windows installer" src="https://img.shields.io/badge/Download%20for%20Windows-CloudStream.msi-e53935?style=for-the-badge&logo=windows11&logoColor=white"></a>
+  <a href="https://github.com/CypRus-xjs/CloudStreamDesktop/releases/latest/download/OrionStream.msi"><img alt="Download the Windows installer" src="https://img.shields.io/badge/Download%20for%20Windows-OrionStream.msi-e53935?style=for-the-badge&logo=windows11&logoColor=white"></a>
   &nbsp;
-  <a href="https://github.com/CypRus-xjs/CloudStreamDesktop/releases/latest/download/CloudStream.msi.sha256"><img alt="SHA-256 checksum" src="https://img.shields.io/badge/SHA--256-checksum-2b2d42?style=for-the-badge"></a>
+  <a href="https://github.com/CypRus-xjs/CloudStreamDesktop/releases/latest/download/OrionStream.msi.sha256"><img alt="SHA-256 checksum" src="https://img.shields.io/badge/SHA--256-checksum-2b2d42?style=for-the-badge"></a>
 </p>
 
 > **Work in progress.** This Windows desktop application is under active development. Some features, including provider search, Continue Watching artwork, and high-quality HDR playback, still need further verification. Do not treat current builds as a stable release.
 
-CloudStream Desktop is a Kotlin/Compose Multiplatform Windows application built from and alongside the open-source CloudStream project. It provides a desktop interface for browsing media through user-installed extensions and playing supported streams. The app ships with no sources: you add the extensions you are allowed to use. This repository focuses on Windows and is not an official release of the upstream CloudStream Android application.
+OrionStream is a Kotlin/Compose Multiplatform Windows application for watching movies, series and anime through user-installed extensions. It was inspired by the open-source CloudStream Android app and shares its extension format, but it is a separate project with its own name, icon and interface. The app ships with no sources: you add the extensions you are allowed to use. This repository focuses on Windows and is not an official release of the upstream CloudStream Android application.
 
 ## Features
 
@@ -34,7 +34,7 @@ CloudStream Desktop is a Kotlin/Compose Multiplatform Windows application built 
 ## Screenshots
 
 <p align="center">
-  <img src="screenshots/home.png" alt="CloudStream Desktop Home screen with the featured carousel and Continue Watching row" width="100%">
+  <img src="screenshots/home.png" alt="OrionStream Home screen with the featured carousel and Continue Watching row" width="100%">
 </p>
 
 <table>
@@ -82,15 +82,15 @@ CloudStream Desktop is a Kotlin/Compose Multiplatform Windows application built 
 
 ## Download and install (Windows)
 
-The latest verified build is [CloudStream.msi](https://github.com/CypRus-xjs/CloudStreamDesktop/releases/latest/download/CloudStream.msi) (about 85 MB, currently 1.1.9). It is a development build, not a stable release. Every version is also listed under [Releases](https://github.com/CypRus-xjs/CloudStreamDesktop/releases).
+The latest verified build is [OrionStream.msi](https://github.com/CypRus-xjs/CloudStreamDesktop/releases/latest/download/OrionStream.msi) (about 85 MB, currently 1.2.0). It is a development build, not a stable release. Every version is also listed under [Releases](https://github.com/CypRus-xjs/CloudStreamDesktop/releases).
 
 1. Download the MSI from the link above.
-2. Optionally verify the download: run `Get-FileHash .\CloudStream.msi -Algorithm SHA256` in PowerShell and compare it with the digest in [CloudStream.msi.sha256](https://github.com/CypRus-xjs/CloudStreamDesktop/releases/latest/download/CloudStream.msi.sha256) (the hash is the part before `*`).
+2. Optionally verify the download: run `Get-FileHash .\OrionStream.msi -Algorithm SHA256` in PowerShell and compare it with the digest in [OrionStream.msi.sha256](https://github.com/CypRus-xjs/CloudStreamDesktop/releases/latest/download/OrionStream.msi.sha256) (the hash is the part before `*`).
 3. Run the MSI. It is not code-signed, so SmartScreen may show "Windows protected your PC" — choose **More info**, then **Run anyway**.
-4. The install is per-user and needs no administrator rights. It defaults to `%LOCALAPPDATA%\CloudStream` and lets you choose another folder; it adds Start menu and desktop shortcuts.
-5. Launch **CloudStream** from the Start menu, then follow *First run* below.
+4. The install is per-user and needs no administrator rights. It defaults to `%LOCALAPPDATA%\OrionStream` and lets you choose another folder; it adds Start menu and desktop shortcuts.
+5. Launch **OrionStream** from the Start menu, then follow *First run* below.
 
-Installing a newer MSI does not enable automatic updates; install a future build manually.
+Installing a newer MSI does not enable automatic updates; install a future build manually. Version 1.2.0 uses the new name, so it installs beside an older CloudStream Desktop build instead of upgrading it. To keep your settings and extensions, copy the old `CloudStreamData` folder into the new install folder before the first launch, then remove the old app.
 
 ### First run
 
@@ -101,7 +101,7 @@ Installing a newer MSI does not enable automatic updates; install a future build
 
 ### Your data and upgrades
 
-Settings, watchlist, history, downloads and extensions live in the `CloudStreamData` folder beside the app (`%LOCALAPPDATA%\CloudStream\CloudStreamData` for the default per-user install, or the per-user fallback when the app folder is read-only). The installer carries no recursive install-folder cleanup, so it never removes that folder. Close the app, copy `CloudStreamData` somewhere safe as a rollback point, then run the newer MSI with the same install folder — it upgrades the existing 1.x install in place (same UpgradeCode) instead of adding a second copy.
+Settings, watchlist, history, downloads and extensions live in the `CloudStreamData` folder beside the app (`%LOCALAPPDATA%\OrionStream\CloudStreamData` for the default per-user install, or the per-user fallback when the app folder is read-only). The folder keeps its original name so data from earlier builds still loads. The installer carries no recursive install-folder cleanup, so it never removes that folder. Close the app, copy `CloudStreamData` somewhere safe as a rollback point, then run a newer MSI with the same install folder — it upgrades the existing 1.2.x install in place instead of adding a second copy.
 
 ### Keyboard
 
@@ -136,7 +136,7 @@ Regenerate for a module only after its dependencies actually change, and include
 
 ## Project history and upstream attribution
 
-This desktop work contains code derived from the CloudStream project. The upstream project and its license notices remain in the source tree. See [LICENSE](LICENSE) and the preserved [upstream Android README](docs/upstream-cloudstream/README.android-upstream.md). Please review upstream and third-party notices before redistributing builds.
+This desktop work contains code derived from the CloudStream project, and its extension format comes from that project. The upstream project and its license notices remain in the source tree. See [LICENSE](LICENSE) and the preserved [upstream Android README](docs/upstream-cloudstream/README.android-upstream.md). Please review upstream and third-party notices before redistributing builds.
 
 ## Reporting problems and security
 

@@ -77,6 +77,7 @@ import com.lagradost.cloudstream4.playback.PlayerTrack
 import com.lagradost.cloudstream4.playback.computeSeekTargetMs
 import com.lagradost.cloudstream4.playback.describeVideoStarvation
 import com.lagradost.cloudstream4.playback.encodeMediaUrlForVlc
+import com.lagradost.cloudstream4.playback.mediaUrlLogLabel
 import com.lagradost.cloudstream4.playback.fourccToString
 import com.lagradost.cloudstream4.playback.nextDecoderRetryPlan
 import com.lagradost.cloudstream4.playback.shouldRetryDecoderAfterStall
@@ -283,6 +284,11 @@ class DesktopAppUnitTests {
                 installRootFromCommand(exe.replace('\\', '/'))?.absolutePath
             )
             assertEquals(null, installRootFromCommand(File(root, "Other.exe").absolutePath))
+            // The renamed build must find the same install layout.
+            assertEquals(
+                root.absolutePath,
+                installRootFromCommand(File(root, "OrionStream.exe").absolutePath)?.absolutePath
+            )
         } finally {
             root.deleteRecursively()
         }
@@ -1594,6 +1600,32 @@ class DesktopAppUnitTests {
         )
         // Local files are not URLs VLC has to parse over HTTP.
         assertEquals("D:\\temp\\a [b].mkv", encodeMediaUrlForVlc("D:\\temp\\a [b].mkv"))
+    }
+
+    @Test
+    fun testMediaUrlLogLabel() {
+        // The signed token and the query string must never reach the log.
+        assertEquals(
+            "host.example/Dune.%20Part%20Two.mkv",
+            mediaUrlLogLabel(
+                "https://host.example/abc123::deadbeef/77/Dune.%20Part%20Two.mkv?token=secret"
+            )
+        )
+        assertEquals("host.example", mediaUrlLogLabel("https://host.example"))
+        assertEquals("a%20b.mkv", mediaUrlLogLabel("a%20b.mkv"))
+        // An opaque token in the last segment is not a file name.
+        assertEquals(
+            "video-downloads.googleusercontent.com",
+            mediaUrlLogLabel(
+                "https://video-downloads.googleusercontent.com/" +
+                    "ADGPM2kl3kQJrd2LjsfwzTMbLJCOGAmo8p1fXG4b6hgpE2TS63IzX4MmwA4mHJZ1mR9AH3Mx0OQPAAI"
+            )
+        )
+        // A long but real file name is still a name; a very long segment is not.
+        val longName = "a".repeat(60) + ".mkv"
+        assertEquals("host.example/$longName", mediaUrlLogLabel("https://host.example/a/$longName"))
+        val tooLong = "a".repeat(200) + ".mkv"
+        assertEquals("host.example", mediaUrlLogLabel("https://host.example/a/$tooLong"))
     }
 
     @Test

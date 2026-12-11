@@ -59,8 +59,8 @@ compose.desktop {
         )
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "CloudStream"
-            packageVersion = "1.1.9"
+            packageName = "OrionStream"
+            packageVersion = "1.2.0"
             modules(
                 "java.instrument",
                 "jdk.unsupported",
@@ -87,7 +87,7 @@ compose.desktop {
                 // Create a CloudStream desktop shortcut during installation.
                 shortcut = true
                 menu = true
-                menuGroup = "CloudStream"
+                menuGroup = "OrionStream"
                 // see https://wixtoolset.org/documentation/manual/v3/howtos/general/generate_guids.html
                 // upgradeUuid = ""
             }
@@ -105,7 +105,7 @@ compose.desktop {
 // Remove jpackage/WiX's recursive INSTALLDIR cleanup from the completed MSI.
 // This finalizer edits only the generated installer database; normal MSI-owned
 // files and shortcuts remain uninstallable, while app data is preserved.
-val msiArtifact = layout.buildDirectory.file("compose/binaries/main/msi/CloudStream-1.1.9.msi")
+val msiArtifact = layout.buildDirectory.file("compose/binaries/main/msi/OrionStream-1.2.0.msi")
 
 val patchMsiUninstallSafety = tasks.register<Exec>("patchMsiUninstallSafety") {
     commandLine(

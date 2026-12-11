@@ -417,7 +417,7 @@ fun ShiopaIcon(
     }
 }
 
-/** Original CloudStream mark used in the navigation rail and account dialog. */
+/** OrionStream mark used in the navigation rail and account dialog. */
 @Composable
 fun ShiopaBrandMark(
     size: Dp = 30.dp,
@@ -429,7 +429,7 @@ fun ShiopaBrandMark(
             .clip(RoundedCornerShape(size * 0.28f))
             .background(
                 Brush.linearGradient(
-                    listOf(ShiopaStyle.AccentMain, ShiopaStyle.AccentMainBright)
+                    listOf(Color(0xFF19D8D8), Color(0xFF8B4BE8))
                 )
             ),
         contentAlignment = Alignment.Center

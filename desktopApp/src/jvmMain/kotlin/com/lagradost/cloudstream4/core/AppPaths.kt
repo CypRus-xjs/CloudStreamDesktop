@@ -78,7 +78,7 @@ object AppPaths {
                 "Neither the install folder nor the per-user fallback is writable: " +
                     "${candidate.absolutePath}, ${fallback.absolutePath}"
             }
-            _locationNotices += "CloudStream is installed in ${installRoot.absolutePath}, " +
+            _locationNotices += "OrionStream is installed in ${installRoot.absolutePath}, " +
                 "which Windows does not let apps write to without administrator rights. " +
                 "Settings and extensions are stored instead at ${fallback.absolutePath}. " +
                 "To keep everything with the app, reinstall using the default per-user " +
@@ -119,7 +119,7 @@ object AppPaths {
     private fun localAppDataFallback(): File {
         val base = System.getenv("LOCALAPPDATA")?.takeIf { it.isNotBlank() }?.let(::File)
             ?: File(System.getProperty("user.home"), "AppData/Local")
-        return File(base, "CloudStream/$DATA_DIR_NAME")
+        return File(base, "OrionStream/$DATA_DIR_NAME")
     }
 
     private fun maybeMigrateLegacyData(target: File) {
@@ -148,7 +148,9 @@ internal fun installRootFromCommand(command: String?): File? {
     if (cleaned.isBlank()) return null
     val exe = File(cleaned)
     val name = exe.name.lowercase()
-    if (name != "cloudstream.exe" && name != "cloudstream") return null
+    // OrionStream is the product name; CloudStream stays accepted so an older
+    // installed copy keeps finding its data folder.
+    if (name !in setOf("orionstream.exe", "orionstream", "cloudstream.exe", "cloudstream")) return null
     val root = exe.parentFile ?: return null
     if (!File(root, "app").isDirectory) return null
     return root

@@ -141,6 +141,9 @@ fun findNextEpisode(episodes: List<Episode>, episodeIndex: Int?, seasonIndex: In
     return NextEpisodeTarget(episodes[nextIndex], nextIndex, nextIndex < episodes.lastIndex)
 }
 
+/** How many other mirrors the player may try after the picked one fails. */
+private const val MAX_MIRROR_FALLBACKS = 3
+
 @Composable
 fun PlayerScreen(
     url: String,
@@ -409,15 +412,20 @@ fun PlayerScreen(
 
     // A dead mirror (403, expired token, an HTML page instead of a file) must
     // not end the session. Step through the other sources once each and say so,
-    // instead of leaving the user on a black screen with an error.
+    // instead of leaving the user on a black screen with an error. Stop after a
+    // few tries: the list is sorted by quality, so walking further would drop
+    // into much worse copies of the film.
     var triedSourceUrls by remember(url) { mutableStateOf(emptySet<String>()) }
+    var mirrorFallbacks by remember(url) { mutableIntStateOf(0) }
     LaunchedEffect(DesktopPlayer.startFailed, sources) {
         if (!DesktopPlayer.startFailed) return@LaunchedEffect
+        if (mirrorFallbacks >= MAX_MIRROR_FALLBACKS) return@LaunchedEffect
         val current = DesktopPlayer.currentMediaUrl
         val ordered = sortPlaybackSources(sources, { it.name }, { it.quality })
         val next = ordered.firstOrNull { it.url != current && it.url !in triedSourceUrls }
             ?: return@LaunchedEffect
         triedSourceUrls = triedSourceUrls + next.url + listOfNotNull(current)
+        mirrorFallbacks++
         NotificationService.info("This mirror did not start. Trying the next one…")
         DesktopPlayer.playAsync(next.url, title, episodeTitle, 0L, headers = next.headers)
     }
