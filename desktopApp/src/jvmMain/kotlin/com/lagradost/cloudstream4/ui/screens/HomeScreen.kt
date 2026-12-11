@@ -650,6 +650,10 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                     val nameParts = section.name.split(": ", limit = 2)
                     val displayTitle = if (nameParts.size == 2) nameParts[1] else section.name
                     val providerLabel = if (nameParts.size == 2) nameParts[0] else null
+                    // A rail the provider itself orders as a ranking gets
+                    // place numerals, the way the big catalog sites do it.
+                    val ranked = listOf("top", "trending", "popular", "best")
+                        .any { section.name.contains(it, ignoreCase = true) }
 
                     ContentRail(
                         title = displayTitle,
@@ -667,7 +671,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                         },
                         horizontalPadding = pageInset
                     ) {
-                        for (item in section.list) {
+                        for ((index, item) in section.list.withIndex()) {
                             val year = when (item) {
                                 is MovieSearchResponse -> item.year
                                 is TvSeriesSearchResponse -> item.year
@@ -681,6 +685,7 @@ fun HomeScreen(modifier: Modifier = Modifier) {
                                 year = year,
                                 rating = rating,
                                 type = item.type?.name,
+                                rank = if (ranked) index + 1 else null,
                                 onClick = {
                                     NavigationManager.navigate(
                                         NavDestination.MediaDetails(

@@ -60,6 +60,8 @@ fun MediaCard(
     type: String? = null,
     providerName: String? = null,
     watchProgress: Float? = null,
+    /** 1-based place in a ranked rail. Shown as a large numeral left of the poster. */
+    rank: Int? = null,
     modifier: Modifier = Modifier,
     cardWidth: Dp = 168.dp,
     onClick: () -> Unit
@@ -100,9 +102,27 @@ fun MediaCard(
                 onClick = onClick
             )
     ) {
+        Row(verticalAlignment = Alignment.Bottom) {
+        if (rank != null) {
+            Text(
+                text = rank.toString(),
+                fontSize = 46.sp,
+                lineHeight = 46.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-2).sp,
+                color = if (active) {
+                    ShiopaStyle.TextPrimary.copy(alpha = 0.42f)
+                } else {
+                    ShiopaStyle.TextPrimary.copy(alpha = 0.20f)
+                },
+                modifier = Modifier
+                    .width(30.dp)
+                    .padding(bottom = 4.dp)
+            )
+        }
         Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .weight(1f)
                 .aspectRatio(2f / 3f)
                 .shadow(
                     elevation = elevation,
@@ -196,6 +216,7 @@ fun MediaCard(
                     )
                 }
             }
+        }
         }
 
         Spacer(modifier = Modifier.height(ShiopaSpacing.Sm))
