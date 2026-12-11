@@ -17,7 +17,7 @@ cryptography = "0.6.0"
 desugar_jdk_libs_nio = "2.1.5"
 dokkaGradlePlugin = "2.2.0"
 espressoCore = "3.7.0"
-fragmentKtx = "1.8.9"
+fragmentKtx = "1.9.1"
 instancioCore = "5.6.0"
 jacksonModuleKotlin = { strictly = "2.18.11" } # Jackson 2.18 requires Android API 26+
 json = { strictly = "20260719" } # Fixes JSONTokener unbounded-number resource-exhaustion advisory
